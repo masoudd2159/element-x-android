@@ -6,6 +6,7 @@
 * [Setting a custom base URL](#setting-a-custom-base-url)
 * [Why the application does not add the room path itself](#why-the-application-does-not-add-the-room-path-itself)
 * [Where the value is read](#where-the-value-is-read)
+* [Typography and Persian localisation](#typography-and-persian-localisation)
 
 <!--- END -->
 
@@ -51,3 +52,35 @@ unchanged so that every one of those deployments can be reached.
 `AppDeveloperSettingsEvent.SetCustomElementCallBaseUrl`, which `DefaultAppPreferencesStore` persists.
 `DefaultCallWidgetProvider.getWidget` reads it back and falls back to the embedded copy when it is
 unset.
+
+## Typography and Persian localisation
+
+Both `apPoopak` and `apHoopoe` use the same call modules. The experimental **Native calls** flag
+selects the native path. With the flag off, the app opens the Embedded widget.
+
+- Embedded uses `element-call-embedded:0.28.2`. The web view serves the existing Compound font
+  resources and applies the current font to the call's CSS typography tokens. A preference change
+  updates the current page without reloading the call. For custom deployments this works on the
+  configured HTTPS origin when the page's style and font policies permit it.
+- The Embedded AAR stores Persian as an inline i18next JSON data URL in its entry script. The app
+  transforms each variant’s merged assets after the brand logo overlay. It checks the entry path
+  and requires exactly one original Persian payload from the resolved AAR. It replaces only that
+  payload in the merged script, preserving the brand logo and the original asset path.
+  APK and bundle branding checks compare the packaged script against the branded overlay with
+  the same Persian payload applied.
+  The catalogue lives at `features/call/impl/src/main/element-call/fa.json`. A custom deployment
+  supplies its own catalogue and receives the app language through the widget URL.
+- Native uses the `element-call-android` 0.1.2 BOM. The full-screen host and minimized bar use the
+  app's Compose typography. Persian strings live at
+  `features/callnative/impl/src/main/res/values-fa/element_call.xml` and use the defaults from
+  the resolved `element-call` and `element-call-ui` AARs. On API 28–32 the full-screen Compose host
+  supplies the app locale. The dependency's notification and system PiP action labels can follow
+  the device locale on those versions.
+
+When upgrading Embedded, compare upstream `locales/en/app.json` and
+`locales/fa/app.json` with the packaged catalogues. Keep interpolation variables, tag nesting,
+and plural variants. Update the Persian catalogue and expected payload digest in
+`tools/localization/element_call_resources.py` if the override is still required. Recheck the
+entry script format and the web typography tokens. For a Native upgrade, compare the new AAR
+defaults with the Persian XML, including numbered format arguments. The variant Persian
+verification task checks both catalogues against the resolved dependencies.

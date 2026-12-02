@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.viewinterop.AndroidView
+import io.element.android.compound.theme.ElementTheme
 import io.element.android.features.call.impl.R
 import io.element.android.features.call.impl.pip.PictureInPictureEvent
 import io.element.android.features.call.impl.pip.PictureInPictureState
@@ -182,7 +183,7 @@ private fun CallWebView(
     userAgent: String,
     onPermissionsRequest: (PermissionRequest) -> Unit,
     onConsoleMessage: (ConsoleMessage) -> Unit,
-    onCreateWebView: (WebView) -> Unit,
+    onCreateWebView: (ElementCallWebView) -> Unit,
     onDestroyWebView: (WebView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -191,10 +192,11 @@ private fun CallWebView(
             Text("WebView - can't be previewed")
         }
     } else {
+        val appFont = ElementTheme.appFont
         AndroidView(
             modifier = modifier,
             factory = { context ->
-                WebView(context).apply {
+                ElementCallWebView(context).apply {
                     onCreateWebView(this)
                     setup(
                         userAgent = userAgent,
@@ -204,8 +206,8 @@ private fun CallWebView(
                 }
             },
             update = { webView ->
-                if (url is AsyncData.Success && webView.url != url.data) {
-                    webView.loadUrl(url.data)
+                if (url is AsyncData.Success) {
+                    webView.showCall(url.data, appFont)
                 }
             },
             onRelease = { webView ->

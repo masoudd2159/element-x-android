@@ -13,10 +13,11 @@ import androidx.compose.ui.text.font.FontWeight
 import io.element.android.compound.R
 
 internal object YekanBakhFont {
-    val family = FontFamily(
-        Font(R.font.yekan_bakh_regular, FontWeight.W400),
-        Font(R.font.yekan_bakh_medium, FontWeight.W500),
-        Font(R.font.yekan_bakh_semi_bold, FontWeight.W600),
-        Font(R.font.yekan_bakh_bold, FontWeight.W700),
+    val faces = listOf(
+        AppFontFace(R.font.yekan_bakh_regular, FontWeight.W400),
+        AppFontFace(R.font.yekan_bakh_medium, FontWeight.W500),
+        AppFontFace(R.font.yekan_bakh_semi_bold, FontWeight.W600),
+        AppFontFace(R.font.yekan_bakh_bold, FontWeight.W700),
     )
+    val family = FontFamily(faces.map { Font(it.resourceId, it.weight) })
 }

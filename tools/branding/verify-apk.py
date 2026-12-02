@@ -6,11 +6,26 @@
 import hashlib
 import json
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+
+def expected_brand_assets(assets, aar, translations, script):
+    localization = runpy.run_path(str(script))
+    persian, _, bundle_path, upstream = localization['embedded_catalogue'](aar, translations)
+    expected = {file.relative_to(assets).as_posix(): file.read_bytes() for file in assets.rglob('*') if file.is_file()}
+    assert bundle_path in expected, f'Missing generated Element Call brand overlay: {bundle_path}'
+    expected[bundle_path] = localization['localize_entry_script'](assets / bundle_path, aar, persian, upstream)
+    return expected
+
+
+def verify_brand_assets(archive, expected, prefix=''):
+    for path, content in expected.items():
+        assert archive.read(f'{prefix}assets/{path}') == content, f'Embedded call overlay differs: {path}'
 
 
 def verify_archive(archive, forbidden, prefix=''):
@@ -67,9 +82,7 @@ def verify(aapt, apk, expected, crunched, assets):
                         assert normalized_xml(aapt, apk, actual_file) == normalized_xml(aapt, expected, expected_file), f'Compiled {name} differs from canonical artwork ({config})'
                     else:
                         assert archive.read(actual_file) in (baseline.read(expected_file), compressed.read(expected_file)), f'Packaged {name} differs from generated SVG artwork ({config})'
-        for file in (assets.rglob('*') if assets else []):
-            if file.is_file():
-                assert archive.read('assets/' + file.relative_to(assets).as_posix()) == file.read_bytes(), f'Embedded call overlay differs: {file.name}'
+        verify_brand_assets(archive, assets)
     def xml(file):
         return subprocess.check_output([str(aapt), 'dump', 'xmltree', str(apk), '--file', file], text=True)
     manifest = xml('AndroidManifest.xml')
@@ -101,9 +114,7 @@ def verify_bundle(aapt, bundle, expected, crunched, assets):
         proto = Path(directory) / 'base-proto.apk'
         binary = Path(directory) / 'base-binary.apk'
         with zipfile.ZipFile(bundle) as source, zipfile.ZipFile(proto, 'w') as target:
-            for file in assets.rglob('*'):
-                if file.is_file():
-                    assert source.read('base/assets/' + file.relative_to(assets).as_posix()) == file.read_bytes(), f'Embedded call overlay differs: {file.name}'
+            verify_brand_assets(source, assets, 'base/')
             verify_archive(source, json.loads(Path(__file__).with_name('forbidden-element-assets.json').read_text()), 'base/')
             for file in source.namelist():
                 if file.startswith('base/res/') or file == 'base/resources.pb':
@@ -111,13 +122,14 @@ def verify_bundle(aapt, bundle, expected, crunched, assets):
                 elif file == 'base/manifest/AndroidManifest.xml':
                     target.writestr('AndroidManifest.xml', source.read(file))
         subprocess.run([str(aapt), 'convert', '--output-format', 'binary', '-o', str(binary), str(proto)], check=True)
-        verify(aapt, binary, expected, crunched, None)
+        verify(aapt, binary, expected, crunched, {})
     print(f'PASS {bundle.name}: AAB base module branding')
 
 
 if __name__ == '__main__':
     try:
-        aapt, target, resources, assets, android_jar = map(Path, sys.argv[1:])
+        aapt, target, resources, assets, android_jar, aar, translations, localization = map(Path, sys.argv[1:])
+        brand_assets = expected_brand_assets(assets, aar, translations, localization)
         apks = sorted(target.glob('*.apk')) if target.is_dir() else [target]
         assert apks, f'No APK outputs at {target}'
         # Compile the current canonical outputs independently. This tests resource resolution,
@@ -135,6 +147,6 @@ if __name__ == '__main__':
             subprocess.run([str(aapt), 'compile', '--dir', str(resources), '-o', str(compiled)], check=True)
             subprocess.run([str(aapt), 'link', '--min-sdk-version', '26', '-I', str(android_jar), '--manifest', str(manifest), '-o', str(crunched), str(compiled)], check=True)
             for apk in apks:
-                (verify_bundle if apk.suffix == '.aab' else verify)(aapt, apk, expected, crunched, assets)
+                (verify_bundle if apk.suffix == '.aab' else verify)(aapt, apk, expected, crunched, brand_assets)
     except (AssertionError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f'Brand APK verification failed: {error}')

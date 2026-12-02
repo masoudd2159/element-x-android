@@ -10,6 +10,7 @@ package io.element.android.features.call.impl.ui
 
 import android.Manifest
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -60,6 +61,7 @@ import io.element.android.libraries.designsystem.theme.ElementThemeApp
 import io.element.android.libraries.designsystem.utils.hasCompactHeightWindowSize
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
+import poopak.android.brandconfig.locale.PoopakAppLocaleManager
 import timber.log.Timber
 
 private val loggerTag = LoggerTag("ElementCallActivity")
@@ -88,6 +90,10 @@ class ElementCallActivity :
     private var eventSink: ((CallScreenEvent) -> Unit)? = null
 
     private var currentPipOrientation: Int? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(PoopakAppLocaleManager.localizedContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

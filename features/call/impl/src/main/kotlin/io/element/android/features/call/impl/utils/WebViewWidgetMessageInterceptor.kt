@@ -22,11 +22,12 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.element.android.features.call.impl.BuildConfig
+import io.element.android.features.call.impl.ui.ElementCallWebView
 import kotlinx.coroutines.flow.MutableSharedFlow
 import timber.log.Timber
 
-class WebViewWidgetMessageInterceptor(
-    private val webView: WebView,
+internal class WebViewWidgetMessageInterceptor(
+    private val webView: ElementCallWebView,
     private val onUrlLoaded: (String) -> Unit,
     private val onError: (String?) -> Unit,
 ) : WidgetMessageInterceptor {
@@ -115,6 +116,7 @@ class WebViewWidgetMessageInterceptor(
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                webView.applyCallAppearance()
                 onUrlLoaded(url)
             }
 
@@ -153,7 +155,7 @@ class WebViewWidgetMessageInterceptor(
             }
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+                return webView.appearanceResource(request) ?: assetLoader.shouldInterceptRequest(request.url)
             }
 
             @Suppress("OVERRIDE_DEPRECATION")

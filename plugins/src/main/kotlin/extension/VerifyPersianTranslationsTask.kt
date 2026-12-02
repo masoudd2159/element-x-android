@@ -79,6 +79,22 @@ abstract class VerifyPersianTranslationsTask @Inject constructor(private val exe
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val exclusions: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val elementCallScript: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val embeddedCallPersian: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val nativeCallPersian: RegularFileProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val elementCallAars: ConfigurableFileCollection
+
     @get:Input
     abstract val resourceLayers: ListProperty<String>
 
@@ -94,11 +110,16 @@ abstract class VerifyPersianTranslationsTask @Inject constructor(private val exe
         files.writeText(resources.files.sortedBy { it.path }.joinToString("\n") { it.absolutePath })
         val layers = temporaryDir.resolve("resource-layers.tsv")
         layers.writeText(resourceLayers.get().joinToString("\n"))
+        val (embedded, native) = elementCallAars.files.partition { it.name.startsWith("element-call-embedded-") }
+        check(embedded.size == 1 && native.size == 2) { "Expected one Embedded and two Native Element Call AARs" }
         exec.exec {
             commandLine(
                 "python3", script.get().asFile, repositoryDirectory.get().asFile, overrides.get().asFile,
                 "--file-list", files, "--layers", layers, "--exclusions", exclusions.get().asFile, "--receipt", receipt.get().asFile,
+                "--embedded-call-aar", embedded.single(), "--embedded-call-persian", embeddedCallPersian.get().asFile,
+                "--native-call-persian", nativeCallPersian.get().asFile,
             )
+            native.sorted().forEach { args("--native-call-aar", it) }
         }
     }
 }

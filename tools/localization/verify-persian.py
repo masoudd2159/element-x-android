@@ -114,7 +114,7 @@ def verify_value(kind, source, target, location):
                 ), f'Invalid format arguments: {location}'
 
 
-def verify(root, overrides, files, layers, exclusions):
+def verify(root, overrides, files, layers, exclusions, dependency_defaults=None, dependency_overlay=None):
     definitions = catalogue(root, files, layers, overrides)
     defaults = defaultdict(dict)
     persian = defaultdict(dict)
@@ -127,6 +127,22 @@ def verify(root, overrides, files, layers, exclusions):
         if resource.file == overlay_path:
             overlay[kind, name] = resource
     assert overlay, 'No Persian overlays were verified'
+
+    if dependency_defaults is not None:
+        assert dependency_overlay is not None
+        overlay_file = dependency_overlay.relative_to(root).as_posix()
+        overlay_resources = {
+            (kind, name)
+            for (_, _, qualifier, kind, name), resource in definitions.items()
+            if qualifier == 'values-fa' and resource.file == overlay_file
+        }
+        assert overlay_resources, f'Native Element Call Persian overlay is missing from active sources: {overlay_file}'
+        orphaned = overlay_resources - dependency_defaults.keys()
+        assert not orphaned, f'No default in the native Element Call dependencies for: {sorted(orphaned)}'
+        fixed = {key for key in overlay_resources if not dependency_defaults[key].translatable}
+        assert not fixed, f'Persian overlay of non-translatable native Element Call resources: {sorted(fixed)}'
+        for key, resource in dependency_defaults.items():
+            defaults[key][resource.owner] = resource
 
     failures = []
     audit = []
@@ -176,6 +192,10 @@ def main():
     parser.add_argument('--layers', required=True, type=Path)
     parser.add_argument('--exclusions', required=True, type=Path)
     parser.add_argument('--receipt', required=True, type=Path)
+    parser.add_argument('--embedded-call-aar', type=Path)
+    parser.add_argument('--embedded-call-persian', type=Path)
+    parser.add_argument('--native-call-aar', action='append', type=Path)
+    parser.add_argument('--native-call-persian', type=Path)
     args = parser.parse_args()
     layers = {}
     for line in args.layers.read_text().splitlines():
@@ -186,12 +206,25 @@ def main():
         'Each Persian coverage exclusion must have a documented reason'
     )
     try:
-        audit = verify(args.root.resolve(), args.overrides, [Path(p) for p in args.file_list.read_text().splitlines()], layers, exclusions)
+        dependency_defaults = None
+        call_inputs = (args.embedded_call_aar, args.embedded_call_persian, args.native_call_aar, args.native_call_persian)
+        if any(call_inputs):
+            assert all(call_inputs), 'Supply both Element Call catalogues and their dependency archives'
+            from element_call_resources import native_call_defaults, verify_embedded
+
+            embedded_count = verify_embedded(args.embedded_call_aar, args.embedded_call_persian)
+            dependency_defaults = {key: Resource(*value) for key, value in native_call_defaults(args.native_call_aar).items()}
+        audit = verify(
+            args.root.resolve(), args.overrides, [Path(p) for p in args.file_list.read_text().splitlines()], layers, exclusions,
+            dependency_defaults, args.native_call_persian,
+        )
+        if dependency_defaults is not None:
+            print(f'PASS: {embedded_count} Embedded Element Call entries have compatible Persian translations')
     except AssertionError as error:
         parser.exit(1, f'{error}\n')
     args.receipt.parent.mkdir(parents=True, exist_ok=True)
     args.receipt.write_text(json.dumps(audit, ensure_ascii=False, indent=2) + '\n')
-    print(f'PASS: {len(audit)} project strings and plurals have Persian coverage and compatible format arguments')
+    print(f'PASS: {len(audit)} Android strings and plurals have Persian coverage and compatible format arguments')
 
 
 if __name__ == '__main__':

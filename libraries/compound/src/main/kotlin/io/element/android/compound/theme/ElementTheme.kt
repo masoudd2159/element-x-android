@@ -50,6 +50,11 @@ import io.element.android.compound.tokens.generated.internal.DarkColorTokens
  * Inspired from https://medium.com/@lucasyujideveloper/54cbcbde1ace
  */
 object ElementTheme {
+    val appFont: AppFont
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAppFont.current
+
     /**
      * The current [SemanticColors] provided by [ElementTheme].
      * These come from Compound and are the recommended colors to use for custom components.

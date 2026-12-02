@@ -45,6 +45,18 @@ abstract class VerifyBrandPackageTask @Inject constructor(private val exec: Exec
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val androidJar: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val embeddedCallAar: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val embeddedCallPersian: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val elementCallScript: RegularFileProperty
+
     @TaskAction
     fun verify() {
         exec.exec {
@@ -56,6 +68,9 @@ abstract class VerifyBrandPackageTask @Inject constructor(private val exec: Exec
                 generatedResources.get().asFile,
                 generatedAssets.get().asFile,
                 androidJar.get().asFile,
+                embeddedCallAar.get().asFile,
+                embeddedCallPersian.get().asFile,
+                elementCallScript.get().asFile,
             )
         }
     }

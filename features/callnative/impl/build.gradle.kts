@@ -37,6 +37,7 @@ dependencies {
     implementation(projects.libraries.featureflag.api)
     implementation(projects.features.lockscreen.api)
     implementation(projects.libraries.matrix.api)
+    implementation(projects.libraries.poopakBrandconfig)
     implementation(projects.libraries.preferences.api)
     // For NotificationIdProvider: the ongoing-call notification id is shared with the WebView call's
     // foreground service, so that the two paths cannot leave two call notifications in the shade.

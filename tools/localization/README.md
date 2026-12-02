@@ -5,7 +5,7 @@ feature resources at the application layer, for every brand. It is not a second
 default catalogue. Keep the translations, placeholders and their owners intact;
 do not copy English defaults into the app or move translations into upstream modules.
 
-## Why this one file has lint exceptions
+## Why the overlay files have lint exceptions
 
 The application uses the upstream `checkDependencies=false` configuration.
 Android Lint's TranslationDetector excludes non-reporting library resources in
@@ -22,8 +22,10 @@ here applies only to this mirror of library translations, not generated brand
 metadata or other app resources. It also preserves translations whose upstream
 catalogue entries are currently unused. It does not assert that every key has a call site.
 
-Only these three checks are suppressed **on this XML file**. All other checks,
-Release lint, `abortOnError`, and checks on other files retain their existing behavior.
+These three exceptions also apply to the native Element Call Persian overlay,
+whose defaults are declared in the dependency AARs. The variant guard checks
+the overlay against those defaults. All other checks retain their existing
+behavior.
 
 ## Variant coverage and overlay guard
 
@@ -51,14 +53,17 @@ both brands on the same jobs that assemble their APKs.
   whose spelling is intentionally shared with the default. Keep exceptions
   specific to the owning module and include a reason.
 
-Inactive dependencies, test source sets, generated resources, external AARs
-and configuration-qualified resources beyond the base Persian locale are
-outside the source guard. If a library configures custom resource directories,
+The guard reads the two native Element Call AARs for Android defaults and
+compares the Embedded Persian catalogue with the Embedded AAR. The
+[Element Call maintenance notes](../../docs/element_call.md#typography-and-persian-localisation)
+describe the packaged patch. Inactive dependencies, other external AARs,
+test source sets, generated resources and qualifiers beyond the base Persian
+locale are outside the source guard. If a library configures custom resource directories,
 extend the source directory collection when introducing them. Hardcoded UI copy
 still requires source review and Android Lint.
 
 Audit receipts under `app/build/localizationVerification/<variant>.json` list
-checked keys, their types and their active default XML files. Android's resource
+checked Android keys, their types and their active default XML files. Android's resource
 merger and AAPT2 can independently verify that the expected Persian value is
 packaged for each brand.
 

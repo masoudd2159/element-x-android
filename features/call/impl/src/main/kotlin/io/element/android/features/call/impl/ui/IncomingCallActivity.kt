@@ -8,6 +8,7 @@
 
 package io.element.android.features.call.impl.ui
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import poopak.android.brandconfig.locale.PoopakAppLocaleManager
 
 /**
  * Activity that's displayed as a full screen intent when an incoming call is received.
@@ -57,6 +59,10 @@ class IncomingCallActivity : AppCompatActivity() {
          * the user has not answered anything yet.
          */
         const val EXTRA_ANSWER_IMMEDIATELY = "EXTRA_ANSWER_IMMEDIATELY"
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(PoopakAppLocaleManager.localizedContext(newBase))
     }
 
     @Inject

@@ -5,6 +5,7 @@ import extension.InstallBrandingToolsTask
 import extension.ValidateBrandArtworkTask
 import extension.VerifyBrandPackageTask
 import extension.VerifyBrandSourceTask
+import extension.elementCallArchives
 import org.gradle.api.artifacts.VersionCatalogsExtension
 
 plugins {
@@ -372,6 +373,7 @@ androidComponents {
         variant.sources.res?.addGeneratedSourceDirectory(generateBrandIcons.getValue(brand), BrandIconsTask::outputDirectory)
         variant.sources.assets?.addGeneratedSourceDirectory(generateBrandIcons.getValue(brand), BrandIconsTask::assetsDirectory)
         val capitalizedVariant = variant.name.replaceFirstChar(Char::uppercaseChar)
+        val embeddedArchive = variant.runtimeConfiguration.elementCallArchives("element-call-embedded")
         tasks.matching { it.name == "pre${capitalizedVariant}Build" }.configureEach { dependsOn(verifyBrandSource.getValue(brand)) }
         listOf(
             "Apk" to variant.artifacts.get(SingleArtifact.APK),
@@ -386,6 +388,9 @@ androidComponents {
                 androidJar.set(androidComponents.sdkComponents.bootClasspath.map { it.first() })
                 aapt2.set(androidComponents.sdkComponents.aapt2.flatMap { it.executable })
                 script.set(rootProject.layout.projectDirectory.file("tools/branding/verify-apk.py"))
+                embeddedCallAar.set(layout.file(embeddedArchive.elements.map { it.single().asFile }))
+                embeddedCallPersian.set(rootProject.layout.projectDirectory.file("features/call/impl/src/main/element-call/fa.json"))
+                elementCallScript.set(rootProject.layout.projectDirectory.file("tools/localization/element_call_resources.py"))
             }
             val buildTask = if (type == "Apk") "assemble$capitalizedVariant" else "bundle$capitalizedVariant"
             tasks.matching { it.name == buildTask }.configureEach { dependsOn(verifyPackage) }

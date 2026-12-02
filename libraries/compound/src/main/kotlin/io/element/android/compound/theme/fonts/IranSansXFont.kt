@@ -13,8 +13,9 @@ import androidx.compose.ui.text.font.FontWeight
 import io.element.android.compound.R
 
 internal object IranSansXFont {
-    val family = FontFamily(
-        Font(R.font.iran_sans_x_regular, FontWeight.W400),
-        Font(R.font.iran_sans_x_bold, FontWeight.W700),
+    val faces = listOf(
+        AppFontFace(R.font.iran_sans_x_regular, FontWeight.W400),
+        AppFontFace(R.font.iran_sans_x_bold, FontWeight.W700),
     )
+    val family = FontFamily(faces.map { Font(it.resourceId, it.weight) })
 }
