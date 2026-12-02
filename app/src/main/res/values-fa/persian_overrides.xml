@@ -1817,7 +1817,7 @@
     <string name="screen_settings_user_status_away">"در دسترس نیستم"</string>
     <string name="screen_settings_user_status_be_right_back">"به‌زودی برمی‌گردم"</string>
     <string name="screen_settings_user_status_custom">"سفارشی…"</string>
-    <string name="screen_settings_user_status_custom_hint">"وضعیت سفارشی…"</string>
+    <string name="screen_settings_user_status_custom_hint">"وضعیت (الزامی)"</string>
     <string name="screen_settings_user_status_focus_time">"زمان تمرکز"</string>
     <string name="screen_settings_user_status_in_a_meeting">"در یک جلسه"</string>
     <string name="screen_settings_user_status_on_the_road">"در جاده"</string>
@@ -1875,7 +1875,7 @@
     <string name="screen_custom_recovery_key_success_title">"پشتیبان‌گیری با موفقیت راه‌اندازی شد"</string>
     <string name="screen_encryption_reset_action_continue_reset">"ادامهٔ بازنشانی"</string>
     <string name="screen_encryption_reset_bullet_1">"اطلاعات حساب، مخاطبان، تنظیمات و فهرست گفتگوهای شما حفظ می‌شوند"</string>
-    <string name="screen_encryption_reset_bullet_2">"تاریخچهٔ پیام‌هایی را که فقط روی سرور ذخیره شده‌اند از دست می‌دهید"</string>
+    <string name="screen_encryption_reset_bullet_2">"تاریخچهٔ گفت‌وگوهای رمزگذاری‌شده را که فقط روی سرور ذخیره شده‌اند از دست می‌دهید"</string>
     <string name="screen_encryption_reset_bullet_3">"باید همهٔ مخاطبان و دستگاه‌های فعلی خود را دوباره تأیید کنید"</string>
     <string name="screen_encryption_reset_footer">"فقط وقتی هویت دیجیتال را بازنشانی کنید که نه به دستگاه تأییدشدهٔ دیگری دسترسی دارید و نه کلید بازیابی را در اختیار دارید."</string>
     <string name="screen_encryption_reset_title">"نمی‌توانید تأیید کنید؟ هویت دیجیتال خود را بازنشانی کنید."</string>
@@ -2061,7 +2061,7 @@
     <string name="error_camera_unavailable">"دوربین در دسترس نیست"</string>
     <string name="rich_text_editor_a11y_add_emoji">"افزودن ایموجی"</string>
     <string name="screen_encryption_reset_bullet_4">"باید همهٔ دستگاه‌هایی را که با آن‌ها وارد حساب شده‌اید دوباره تأیید کنید"</string>
-    <string name="screen_encryption_reset_no_chats_message">"به نظر می‌رسد هنوز گفتگویی ندارید. اگر همین‌طور است، می‌توانید با خیال راحت هویت دیجیتال خود را بازنشانی کنید."</string>
+    <string name="screen_encryption_reset_no_chats_message">"به نظر می‌رسد هنوز گفت‌وگوی رمزگذاری‌شده‌ای ندارید. اگر همین‌طور است، می‌توانید با خیال راحت هویت دیجیتال خود را بازنشانی کنید."</string>
     <string name="screen_encryption_reset_no_options_subtitle">"به دستگاه تأییدشدهٔ دیگری یا کلید بازیابی دسترسی ندارید. برای ادامهٔ استفاده از برنامه، باید هویت دیجیتال خود را بازنشانی کنید."</string>
     <string name="screen_encryption_reset_no_options_title">"باید هویت دیجیتال خود را بازنشانی کنید"</string>
     <string name="screen_encryption_reset_subtitle">"اگر به دستگاه تأییدشدهٔ دیگری دسترسی ندارید و کلید بازیابی را هم در اختیار ندارید، برای ادامهٔ استفاده از برنامه باید هویت دیجیتال خود را بازنشانی کنید."</string>
@@ -2088,7 +2088,11 @@
         <item quantity="one">"%1$d پیام فوروارد شد"</item>
         <item quantity="other">"%1$d پیام فوروارد شد"</item>
     </plurals>
+    <string name="screen_room_image_packs_title">"ایموجی و استیکر"</string>
+    <string name="screen_room_image_packs_usage_emoji">"ایموجی"</string>
+    <string name="screen_room_image_packs_usage_stickers">"استیکر"</string>
     <string name="screen_room_select_error_cannot_load_rooms">"فهرست اتاق‌های این حساب بارگیری نمی‌شود."</string>
+    <string name="screen_room_select_search_placeholder">"جست‌وجوی گفت‌وگوها…"</string>
     <string name="screen_search_history_limit_message">"جستجو روی دستگاه شما انجام می‌شود تا پیام‌های رمزگذاری‌شده‌تان خصوصی بمانند.\nدستگاه فقط پیام‌های ۳ ماه اخیر را نگه می‌دارد. فعلاً نمی‌توانید پیام‌های قدیمی‌تر را جستجو کنید."</string>
     <string name="screen_search_history_limit_title">"جستجو در پیام‌های ۳ ماه اخیر"</string>
     <string name="screen_search_messages_no_results_message">"در پیام‌های اخیرتان نتیجه‌ای برای «\u2068%1$s\u2069» پیدا نشد."</string>

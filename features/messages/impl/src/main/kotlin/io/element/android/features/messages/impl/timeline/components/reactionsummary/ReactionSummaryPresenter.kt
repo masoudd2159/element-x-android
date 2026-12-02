@@ -59,8 +59,8 @@ class ReactionSummaryPresenter(
     }
 
     private fun populateSenderAvatars(members: List<RoomMember>, summary: ReactionSummaryState.Summary?): ReactionSummaryState.Summary? {
-        return summary?.let { summary ->
-            summary.copy(reactions = summary.reactions.map { reaction ->
+        return summary?.let { nonNullSummary ->
+            nonNullSummary.copy(reactions = nonNullSummary.reactions.map { reaction ->
                 reaction.copy(senders = reaction.senders.map { sender ->
                     val member = members.firstOrNull { it.userId == sender.senderId }
                     val user = MatrixUser(

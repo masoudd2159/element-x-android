@@ -54,13 +54,15 @@ class TimelineItemsFactoryTest {
             factory.replaceWith(items)
             val before = awaitItem()
             assertThat(before.map { it.formattedDate() }).containsExactly("18 November", "18 November")
+            val initialIds = before.map { it.identifier() }
+            assertThat(initialIds).containsExactly(eventId, UniqueId("day_separator_0_event")).inOrder()
 
             dateLabel = "27 Aban"
             formatter.revisions.value++
 
             val after = awaitItem()
             assertThat(after.map { it.formattedDate() }).containsExactly("27 Aban", "27 Aban")
-            assertThat(after.map { it.identifier() }).containsExactly(eventId, dividerId).inOrder()
+            assertThat(after.map { it.identifier() }).containsExactlyElementsIn(initialIds).inOrder()
             val previousEvent = before.filterIsInstance<TimelineItem.Event>().single()
             val updatedEvent = after.filterIsInstance<TimelineItem.Event>().single()
             assertThat(updatedEvent.eventId).isEqualTo(previousEvent.eventId)

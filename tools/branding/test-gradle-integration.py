@@ -113,7 +113,8 @@ try:
     assert packaged_before and any('ic_notification' in n for n in packaged_before)
     changed_notification = notification_only_edit(original_notification)
     notification.write_bytes(changed_notification)
-    gradle('notification-only', GEN, VERIFY, VALIDATE)
+    # Exercise the generator's incremental writes. Restoring a cached output tree can change every file's mtime.
+    gradle('notification-only', GEN, VERIFY, VALIDATE, '--no-build-cache')
     changed = snapshot()
     assert changed.keys() == before.keys(), 'Notification edit must retain the same generated outputs'
     notification_output = 'app/build/generated/brandIcons/apHoopoe/drawable/ic_notification.xml'
@@ -162,8 +163,12 @@ try:
         assert f'assemble{capitalized}Debug' in inventory
         assert (f'generate{capitalized}BrandIcons' in inventory) == (flavor in {'apHoopoe', 'apPoopak'})
     assert 'verifyEnterpriseSources' not in inventory
-    fixtures_graph = gradle('app-test-fixtures-dependencies', ':app:dependencies', '--configuration', 'apHoopoeDebugTestFixturesCompileClasspath')
-    assert 'FAILED' not in fixtures_graph and not re.search(r"project ['\"]?:enterprise:", fixtures_graph)
+    for brand in ['apHoopoe', 'apPoopak']:
+        unit_test_graph = gradle(
+            f'{brand}-unit-test-dependencies', ':app:dependencies',
+            '--configuration', f'{brand}DebugUnitTestCompileClasspath',
+        )
+        assert 'FAILED' not in unit_test_graph and not re.search(r"project ['\"]?:enterprise:", unit_test_graph)
     for parent in ['brandIcons', 'brandAssets']:
         base = ROOT / 'app/build/generated' / parent
         assert {p.relative_to(base).parts[0] for p in base.rglob('*') if p.is_file()} <= {'apHoopoe', 'apPoopak'}

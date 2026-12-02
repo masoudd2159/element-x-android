@@ -273,12 +273,13 @@ brands.filterNot { it.centralizedBranding }.forEach { brand ->
     dependencies.add("${brand.name}Implementation", project(":appicon:enterprise"))
     android.sourceSets.getByName(brand.name).res.directories.add("src/legacyBranding/res")
 }
+val brandingRoot = isolated.rootProject.projectDirectory
 val managedNode = extensions.getByType<NodeExtension>().apply {
     version.set("24.12.0")
     download.set(true)
     distBaseUrl.set(null as String?) // Distribution repository is centrally declared in settings.
     enableTaskRules.set(false)
-    workDir.set(rootProject.layout.projectDirectory.dir(".gradle/branding-node"))
+    workDir.set(brandingRoot.dir(".gradle/branding-node"))
 }
 val windowsNode = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
 val brandingNode = managedNode.resolvedNodeDir.map { it.file(if (windowsNode) "node.exe" else "bin/node") }
@@ -286,7 +287,7 @@ val brandingNpm = managedNode.resolvedNodeDir.map {
     it.file(if (windowsNode) "node_modules/npm/bin/npm-cli.js" else "lib/node_modules/npm/bin/npm-cli.js")
 }
 // The bundled npm version is pinned by the Node distribution. No shell PATH lookup is used.
-val brandingToolingFiles = rootProject.fileTree("tools/branding") {
+val brandingToolingFiles = fileTree(brandingRoot.dir("tools/branding").asFile) {
     include("*.cjs", "*.json")
     exclude("*.test.cjs")
 }
@@ -306,17 +307,17 @@ val installBrandingTools = tasks.register<InstallBrandingToolsTask>("installBran
     npmCli.set(brandingNpm)
     toolingFiles.from(brandingToolingFiles)
     platform.set(brandingPlatform)
-    outputDirectory.set(rootProject.layout.buildDirectory.dir("brandingTools"))
+    outputDirectory.set(brandingRoot.dir("build/brandingTools"))
 }
 val verifyBrandSource = activeBrands.associate { brand ->
     brand.name to tasks.register<VerifyBrandSourceTask>("verify${brand.name.replaceFirstChar(Char::uppercaseChar)}BrandSource") {
         dependsOn(installBrandingTools)
         group = "verification"
-        repositoryDirectory.set(rootProject.layout.projectDirectory)
+        repositoryDirectory.set(brandingRoot)
         nodeExecutable.set(brandingNode)
         toolingFiles.from(brandingToolingFiles)
         toolingDirectory.set(installBrandingTools.flatMap { it.outputDirectory })
-        sourceFiles.from(rootProject.fileTree(rootProject.projectDir) {
+        sourceFiles.from(fileTree(brandingRoot.asFile) {
             listOf("main", "debug", "release", "nightly", brand.name).forEach { include("app/src/$it/**") }
             listOf("appnav", "appconfig", "libraries", "features", "services").forEach {
                 include("$it/**/src/**", "$it/**/build.gradle.kts", "$it/build.gradle.kts")
@@ -340,8 +341,8 @@ val generateBrandIcons = activeBrands.associate { brand ->
         background.set(brand.iconBackground)
         extent.set(brand.adaptiveIconExtent)
         logoFraction.set(brand.logoExtentFraction)
-        sourceDirectory.set(rootProject.layout.projectDirectory.dir("branding/${brand.name}"))
-        artwork.from(rootProject.fileTree("branding/${brand.name}") { include("logo.svg", "monochrome.xml", "notification.xml") })
+        sourceDirectory.set(brandingRoot.dir("branding/${brand.name}"))
+        artwork.from(fileTree(brandingRoot.dir("branding/${brand.name}").asFile) { include("logo.svg", "monochrome.xml", "notification.xml") })
         toolingFiles.from(brandingToolingFiles)
         toolingDirectory.set(installBrandingTools.flatMap { it.outputDirectory })
         platform.set(brandingPlatform)
@@ -352,8 +353,8 @@ val generateBrandIcons = activeBrands.associate { brand ->
 val validateBrandArtwork = activeBrands.map { brand ->
     tasks.register<ValidateBrandArtworkTask>("validate${brand.name.replaceFirstChar(Char::uppercaseChar)}BrandArtwork") {
         dependsOn(installBrandingTools)
-        sourceDirectory.set(rootProject.layout.projectDirectory.dir("branding/${brand.name}"))
-        artwork.from(rootProject.fileTree("branding/${brand.name}") { include("logo.svg", "monochrome.xml", "notification.xml") })
+        sourceDirectory.set(brandingRoot.dir("branding/${brand.name}"))
+        artwork.from(fileTree(brandingRoot.dir("branding/${brand.name}").asFile) { include("logo.svg", "monochrome.xml", "notification.xml") })
         toolingFiles.from(brandingToolingFiles)
         toolingDirectory.set(installBrandingTools.flatMap { it.outputDirectory })
         nodeExecutable.set(brandingNode)
@@ -387,10 +388,10 @@ androidComponents {
                 generatedAssets.set(generateBrandIcons.getValue(brand).flatMap { it.assetsDirectory })
                 androidJar.set(androidComponents.sdkComponents.bootClasspath.map { it.first() })
                 aapt2.set(androidComponents.sdkComponents.aapt2.flatMap { it.executable })
-                script.set(rootProject.layout.projectDirectory.file("tools/branding/verify-apk.py"))
+                script.set(brandingRoot.file("tools/branding/verify-apk.py"))
                 embeddedCallAar.set(layout.file(embeddedArchive.elements.map { it.single().asFile }))
-                embeddedCallPersian.set(rootProject.layout.projectDirectory.file("features/call/impl/src/main/element-call/fa.json"))
-                elementCallScript.set(rootProject.layout.projectDirectory.file("tools/localization/element_call_resources.py"))
+                embeddedCallPersian.set(brandingRoot.file("features/call/impl/src/main/element-call/fa.json"))
+                elementCallScript.set(brandingRoot.file("tools/localization/element_call_resources.py"))
             }
             val buildTask = if (type == "Apk") "assemble$capitalizedVariant" else "bundle$capitalizedVariant"
             tasks.matching { it.name == buildTask }.configureEach { dependsOn(verifyPackage) }

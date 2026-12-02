@@ -15,11 +15,11 @@ plugins {
     id("com.android.application")
 }
 
-val libraryResources = rootProject.fileTree(rootProject.projectDir) {
+val localizationRoot = isolated.rootProject.projectDirectory
+val libraryResources = fileTree(localizationRoot.asFile) {
     include("**/src/*/res/values/*.xml", "**/src/*/res/values-fa/*.xml", "**/src/*/res/values-b+fa/*.xml")
     exclude("**/build/**", "**/.gradle/**", "**/.git/**", "**/node_modules/**")
 }
-val localizationRoot = rootProject.layout.projectDirectory
 val elementCallScriptFile = localizationRoot.file("tools/localization/element_call_resources.py")
 val embeddedPersianFile = localizationRoot.file("features/call/impl/src/main/element-call/fa.json")
 val applicationPath = project.path
