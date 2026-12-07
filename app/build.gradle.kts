@@ -27,6 +27,7 @@ import java.util.Locale
 
 plugins {
     id("io.element.android-compose-application")
+    // This branded app must never apply the upstream Sentry mapping upload plugin.
     id("poopak.android-brands")
     // When using precompiled plugins, we need to apply the firebase plugin like this
     id(libs.plugins.firebaseAppDistribution.get().pluginId)
@@ -198,11 +199,11 @@ androidComponents {
                 // Common rules, always applied.
                 keepRules.addStaticSourceDirectory("proguard/common")
 
-                val fossProguardDir = "proguard/foss"
-                if (File(projectDir, fossProguardDir).exists()) {
-                    keepRules.addStaticSourceDirectory(fossProguardDir)
-                } else {
-                    logger.warn("Proguard folder ${File(projectDir, fossProguardDir).absolutePath} does not exist")
+                if (variant.flavorName == "fdroid") {
+                    keepRules.addStaticSourceDirectory("proguard/fdroid")
+                } else if (variant.productFlavors.any { it.first == "brand" }) {
+                    // Custom releases keep their existing R8 optimization without obfuscation.
+                    keepRules.addStaticSourceDirectory("proguard/foss")
                 }
             }
         }

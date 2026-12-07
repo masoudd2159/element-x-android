@@ -100,6 +100,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItemSele
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContentPreviewParam
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
+import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemTypingNotificationModel
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
@@ -257,7 +258,8 @@ fun TimelineView(
                         reverseLayout = true,
                         contentPadding = (
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues() +
-                                PaddingValues(top = 64.dp, bottom = TIMELINE_BOTTOM_PADDING)
+                                // The first typing notification row already includes the bottom padding.
+                                PaddingValues(top = 64.dp, bottom = if (state.hasTypingNotificationItem()) 0.dp else TIMELINE_BOTTOM_PADDING)
                             ).extendedAbove(timelineItemResizes),
                     ) {
                         itemsIndexed(
@@ -368,7 +370,11 @@ fun TimelineView(
     MessageShieldDialog(state)
 }
 
-private val TIMELINE_BOTTOM_PADDING = 8.dp
+internal val TIMELINE_BOTTOM_PADDING = 8.dp
+
+private fun TimelineState.hasTypingNotificationItem(): Boolean {
+    return (timelineItems.firstOrNull() as? TimelineItem.Virtual)?.model is TimelineItemTypingNotificationModel
+}
 
 /**
  * When new items are inserted at the bottom of the timeline while its newest item is displayed, even partially, keep the scroll position by index.
