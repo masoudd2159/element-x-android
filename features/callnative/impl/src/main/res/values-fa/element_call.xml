@@ -10,6 +10,7 @@
     <string name="element_call_a11y_audio_output">خروجی صدا</string>
     <string name="element_call_a11y_back_camera">دوربین پشت</string>
     <string name="element_call_a11y_calling">در حال تماس با %1$s</string>
+    <string name="element_call_a11y_camera_not_allowed">اجازهٔ دسترسی به دوربین داده نشده است</string>
     <string name="element_call_a11y_camera_off">دوربین خاموش است</string>
     <string name="element_call_a11y_camera_on">دوربین روشن است</string>
     <string name="element_call_a11y_corner_bottom_left">پایین چپ</string>
@@ -22,6 +23,7 @@
     <string name="element_call_a11y_hand_raised_position">دست بالاست، نفر %1$d در صف</string>
     <string name="element_call_a11y_hand_raised_state">دست بالاست</string>
     <string name="element_call_a11y_hang_up">پایان تماس</string>
+    <string name="element_call_a11y_lobby_camera">دوربین شما</string>
     <string name="element_call_a11y_lower_hand">پایین آوردن دست</string>
     <string name="element_call_a11y_media_connecting">در حال اتصال</string>
     <string name="element_call_a11y_media_key_invalid">رمزگشایی ممکن نیست</string>
@@ -101,6 +103,14 @@
     <string name="element_call_interruptions">اختلال در خدمات</string>
     <string name="element_call_interruptions_resolved">اتصال دوباره برقرار شد</string>
     <string name="element_call_joining">در حال پیوستن…</string>
+    <string name="element_call_lobby_call_ended">تماس پایان یافت</string>
+    <string name="element_call_lobby_call_in_progress">تماس گروهی در جریان است…</string>
+    <string name="element_call_lobby_join">پیوستن به تماس</string>
+    <string name="element_call_lobby_join_anyway">بااین‌حال بپیوندید</string>
+    <string name="element_call_lobby_loading">در حال بارگذاری تماس</string>
+    <string name="element_call_lobby_microphone_allow">اجازه دادن</string>
+    <string name="element_call_lobby_microphone_description">برای پیوستن به تماس، اجازهٔ دسترسی به میکروفون را بدهید.</string>
+    <string name="element_call_lobby_start">شروع تماس گروهی</string>
     <string name="element_call_lower_hand">پایین آوردن دست</string>
     <string name="element_call_more_title">گزینه‌های بیشتر</string>
     <string name="element_call_notification_call_in_progress_android">تماس در حال انجام است</string>
@@ -141,4 +151,8 @@
     <string name="element_call_shared_screen_name">صفحهٔ %1$s</string>
     <string name="element_call_sharing_your_screen">در حال اشتراک‌گذاری صفحهٔ خود هستید</string>
     <string name="element_call_you">شما</string>
+    <plurals name="element_call_lobby_member_count">
+        <item quantity="one">%1$d نفر در تماس است</item>
+        <item quantity="other">%1$d نفر در تماس هستند</item>
+    </plurals>
 </resources>

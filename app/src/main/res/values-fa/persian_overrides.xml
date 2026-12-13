@@ -1756,6 +1756,8 @@
     <string name="screen_edit_profile_updating_details">"در حال به‌روزرسانی پروفایل…"</string>
     <string name="screen_labs_enable_gallery">"پیام‌های گالری"</string>
     <string name="screen_labs_enable_gallery_description">"چند تصویر یا ویدیو را یک‌جا ارسال کنید. این قابلیت در موبایل پایدار است، اما هنوز در نسخهٔ وب پشتیبانی نمی‌شود."</string>
+    <string name="screen_labs_enable_native_calls">"فعال کردن نسخهٔ بومی Element Call"</string>
+    <string name="screen_labs_enable_native_calls_description_android">"از تازه‌ترین امکانات تماس و رابط کاربری تازه‌ای که ویژهٔ اندروید طراحی شده است استفاده کنید."</string>
     <string name="screen_labs_enable_knocking">"درخواست عضویت"</string>
     <string name="screen_labs_enable_knocking_description">"کاربران می‌توانند برای ورود به اتاقی که عضویت عمومی ندارد درخواست بدهند. این قابلیت در موبایل پایدار و در نسخهٔ وب آزمایشی است."</string>
     <string name="screen_labs_enable_threads">"فعال کردن رشته‌های گفتگو"</string>

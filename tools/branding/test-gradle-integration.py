@@ -146,7 +146,9 @@ try:
         assert ':enterprise:features:' not in plan
     for brand in ['apHoopoe', 'apPoopak', 'apMsc']:
         graph = gradle(f'{brand}-dependencies', ':app:dependencies', '--configuration', f'{brand}DebugRuntimeClasspath')
-        projects = set(re.findall(r"project ['\"]?(:[\w:-]+)", graph))
+        # Gradle may configure unrelated projects before printing the dependency tree.
+        report = graph[graph.index(f'\n{brand}DebugRuntimeClasspath - '):]
+        projects = set(re.findall(r"project ['\"]?(:[\w:-]+)", report))
         assert ':features:enterprise:impl-foss' in projects
         assert not any(p.startswith(':enterprise:') for p in projects)
         assert 'FAILED' not in graph
