@@ -25,6 +25,7 @@ import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.node.node
 import com.bumble.appyx.core.plugin.Plugin
+import com.bumble.appyx.core.state.MutableSavedStateMap
 import com.bumble.appyx.navmodel.backstack.BackStack
 import com.bumble.appyx.navmodel.backstack.operation.pop
 import com.bumble.appyx.navmodel.backstack.operation.push
@@ -72,6 +73,8 @@ import timber.log.Timber
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 
+private const val SAVED_HOME_TAB = "home.selectedTab"
+
 @ContributesNode(SessionScope::class)
 @AssistedInject
 class HomeFlowNode(
@@ -96,7 +99,13 @@ class HomeFlowNode(
     plugins = plugins
 ) {
     private val callback: HomeEntryPoint.Callback = callback()
-    private val stateFlow = launchMolecule { presenter.present() }
+    private val restoredItemId = buildContext.savedStateMap?.get(SAVED_HOME_TAB) as? String
+    private val stateFlow = launchMolecule { presenter.present(restoredItemId) }
+
+    override fun onSaveInstanceState(state: MutableSavedStateMap) {
+        super.onSaveInstanceState(state)
+        stateFlow.value.currentHomeNavigationBarItem?.let { state[SAVED_HOME_TAB] = it.savedId }
+    }
 
     override fun onBuilt() {
         super.onBuilt()
@@ -159,7 +168,7 @@ class HomeFlowNode(
     }
 
     private fun onNewOwnersSelected(roomId: RoomId) {
-        stateFlow.value.roomListState.eventSink(RoomListEvent.LeaveRoom(roomId, needsConfirmation = false))
+        stateFlow.value.roomListState?.eventSink?.invoke(RoomListEvent.LeaveRoom(roomId, needsConfirmation = false))
     }
 
     private fun rootNode(buildContext: BuildContext): Node {
@@ -233,19 +242,23 @@ class HomeFlowNode(
                 onDeclineInviteAndBlockUser = ::navigateToDeclineInviteAndBlockUser,
                 modifier = modifier,
                 acceptDeclineInviteView = {
-                    acceptDeclineInviteView.Render(
-                        state = state.roomListState.acceptDeclineInviteState,
-                        onAcceptInviteSuccess = { navigateToRoom(roomId = it, eventId = null) },
-                        onDeclineInviteSuccess = { },
-                        modifier = Modifier
-                    )
+                    state.roomListState?.let { roomListState ->
+                        acceptDeclineInviteView.Render(
+                            state = roomListState.acceptDeclineInviteState,
+                            onAcceptInviteSuccess = { navigateToRoom(roomId = it, eventId = null) },
+                            onDeclineInviteSuccess = { },
+                            modifier = Modifier
+                        )
+                    }
                 },
                 leaveRoomView = {
-                    leaveRoomRenderer.Render(
-                        state = state.roomListState.leaveRoomState,
-                        onSelectNewOwners = ::navigateToSelectNewOwnersWhenLeavingRoom,
-                        modifier = Modifier
-                    )
+                    state.roomListState?.let { roomListState ->
+                        leaveRoomRenderer.Render(
+                            state = roomListState.leaveRoomState,
+                            onSelectNewOwners = ::navigateToSelectNewOwnersWhenLeavingRoom,
+                            modifier = Modifier
+                        )
+                    }
                 }
             )
         }

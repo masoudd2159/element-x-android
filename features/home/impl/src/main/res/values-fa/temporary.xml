@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_home_tab_messages">پیام‌ها</string>
+    <string name="screen_home_tab_services">خدمات</string>
+    <string name="screen_home_tab_calendar">تقویم</string>
+    <string name="screen_home_tab_task_management">مدیریت وظایف</string>
+    <string name="screen_home_start_chat">شروع چت</string>
+</resources>

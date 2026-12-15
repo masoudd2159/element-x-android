@@ -13,6 +13,7 @@ package io.element.android.features.home.impl.roomlist
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import io.element.android.features.home.impl.HomeEvent
+import io.element.android.features.home.impl.HomeNavigationBarItem
 import io.element.android.features.home.impl.HomeView
 import io.element.android.features.home.impl.R
 import io.element.android.features.home.impl.aHomeState
@@ -34,12 +36,46 @@ import io.element.android.tests.testutils.EventsRecorder
 import io.element.android.tests.testutils.clickOn
 import io.element.android.tests.testutils.ensureCalledOnce
 import io.element.android.tests.testutils.ensureCalledOnceWithParam
+import io.element.android.tests.testutils.pressBackKey
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.setSafeContent
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 class RoomListViewTest : RobolectricTest() {
+    @Test
+    fun `placeholder hides room controls and back selects Messages`() = runAndroidComposeUiTest {
+        val events = EventsRecorder<HomeEvent>()
+        setRoomListView(
+            state = aRoomListState(),
+            currentHomeNavigationBarItem = HomeNavigationBarItem.Calendar,
+            homeEventSink = events,
+        )
+
+        val context = requireNotNull(activity)
+        onNodeWithText(context.getString(R.string.screen_home_tab_calendar)).assertIsDisplayed()
+        onNodeWithContentDescription(context.getString(CommonStrings.action_search)).assertDoesNotExist()
+        onNodeWithContentDescription(context.getString(R.string.screen_home_start_chat)).assertIsDisplayed()
+
+        runOnIdle { pressBackKey() }
+        events.assertSingle(HomeEvent.SelectHomeNavigationBarItem(HomeNavigationBarItem.Chats))
+    }
+
+    @Test
+    fun `populated Spaces can still create a space alongside the Start Chat button`() = runAndroidComposeUiTest {
+        ensureCalledOnce { onCreateSpace ->
+            setRoomListView(
+                state = aRoomListState(),
+                currentHomeNavigationBarItem = HomeNavigationBarItem.Spaces,
+                onCreateSpaceClick = onCreateSpace,
+            )
+
+            val context = requireNotNull(activity)
+            onNodeWithContentDescription(context.getString(R.string.screen_home_start_chat)).assertIsDisplayed()
+            onNodeWithContentDescription(context.getString(CommonStrings.action_create_space)).performClick()
+        }
+    }
+
     @Config(qualifiers = "h1024dp")
     @Test
     fun `displaying the view automatically sends a couple of UpdateVisibleRangeEvents`() = runAndroidComposeUiTest {
@@ -172,6 +208,16 @@ class RoomListViewTest : RobolectricTest() {
             )
             clickOn(CommonStrings.action_start_chat)
         }
+    }
+
+    @Test
+    fun `empty Messages hides both Start Chat buttons when the feature is disabled`() = runAndroidComposeUiTest {
+        setRoomListView(state = aRoomListState(contentState = anEmptyContentState()), showStartChat = false)
+
+        val context = requireNotNull(activity)
+        onNodeWithText(context.getString(R.string.screen_roomlist_empty_title), substring = true).assertIsDisplayed()
+        onNodeWithText(context.getString(CommonStrings.action_start_chat)).assertDoesNotExist()
+        onNodeWithContentDescription(context.getString(R.string.screen_home_start_chat)).assertDoesNotExist()
     }
 
     @Test
@@ -319,15 +365,18 @@ private fun AndroidComposeUiTest<ComponentActivity>.setRoomListView(
     onDeclineInviteAndBlockUser: (RoomListRoomSummary) -> Unit = EnsureNeverCalledWithParam(),
     onAddAccountClick: () -> Unit = EnsureNeverCalled(),
     showMultiAccountAnnouncement: Boolean = false,
+    showStartChat: Boolean = true,
+    currentHomeNavigationBarItem: HomeNavigationBarItem = HomeNavigationBarItem.Chats,
     homeEventSink: (HomeEvent) -> Unit = {},
 ) {
     setSafeContent {
         HomeView(
             homeState = aHomeState(
                 roomListState = state,
+                currentHomeNavigationBarItem = currentHomeNavigationBarItem,
                 showMultiAccountAnnouncement = showMultiAccountAnnouncement,
                 eventSink = homeEventSink,
-            ),
+            ).copy(showStartChat = showStartChat),
             onRoomClick = { roomId, _ -> onRoomClick(roomId) },
             onSettingsClick = onSettingsClick,
             onAddAccountClick = onAddAccountClick,

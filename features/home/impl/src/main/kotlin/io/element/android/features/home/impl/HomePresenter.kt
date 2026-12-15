@@ -11,12 +11,10 @@ package io.element.android.features.home.impl
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
 import io.element.android.features.announcement.api.Announcement
@@ -39,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import poopak.android.brandconfig.BrandFeatureConfig
 
 @Inject
 class HomePresenter(
@@ -46,19 +45,24 @@ class HomePresenter(
     private val syncService: SyncService,
     private val snackbarDispatcher: SnackbarDispatcher,
     private val indicatorService: IndicatorService,
-    private val roomListPresenter: Presenter<RoomListState>,
+    private val roomListPresenter: Lazy<Presenter<RoomListState>>,
     private val homeSpacesPresenter: Presenter<HomeSpacesState>,
     private val rageshakeFeatureAvailability: RageshakeFeatureAvailability,
     private val sessionStore: SessionStore,
     private val announcementService: AnnouncementService,
     private val featureFlagService: FeatureFlagService,
+    private val brandFeatureConfig: BrandFeatureConfig,
     @AppCoroutineScope
     private val appCoroutineScope: CoroutineScope,
 ) : Presenter<HomeState> {
     private val currentUserWithNeighborsBuilder = CurrentUserWithNeighborsBuilder()
+    private val enabledNavigationItems = HomeNavigationBarItem.enabledItems(brandFeatureConfig)
 
     @Composable
-    override fun present(): HomeState {
+    override fun present(): HomeState = present(restoredItemId = null)
+
+    @Composable
+    internal fun present(restoredItemId: String?): HomeState {
         val coroutineScope = rememberCoroutineScope()
         val matrixUser by client.userProfile.collectAsState()
         val totalUnreadCount by client.totalUnreadCountFlow.collectAsState()
@@ -95,13 +99,10 @@ class HomePresenter(
                     announcementService.onAnnouncementDismissed(Announcement.MultiAccount)
                 }
         }
-        val roomListState = roomListPresenter.present()
-        val homeSpacesState = homeSpacesPresenter.present()
-        var currentHomeNavigationBarItemOrdinal by rememberSaveable { mutableIntStateOf(HomeNavigationBarItem.Chats.ordinal) }
-        val currentHomeNavigationBarItem by remember {
-            derivedStateOf {
-                HomeNavigationBarItem.from(currentHomeNavigationBarItemOrdinal)
-            }
+        val roomListState = if (brandFeatureConfig.hasMessages) roomListPresenter.value.present() else null
+        val homeSpacesState = if (brandFeatureConfig.hasSpaces) homeSpacesPresenter.present() else null
+        var currentHomeNavigationBarItem by remember {
+            mutableStateOf(HomeNavigationBarItem.restore(restoredItemId, enabledNavigationItems))
         }
         LaunchedEffect(Unit) {
             // Force a refresh of the profile
@@ -113,7 +114,9 @@ class HomePresenter(
         fun handleEvent(event: HomeEvent) {
             when (event) {
                 is HomeEvent.SelectHomeNavigationBarItem -> {
-                    currentHomeNavigationBarItemOrdinal = event.item.ordinal
+                    if (event.item in enabledNavigationItems) {
+                        currentHomeNavigationBarItem = event.item
+                    }
                 }
                 // The user is switching account, which destroys this presenter, so use the app scope to not be cancelled.
                 HomeEvent.DismissSwipeAvatarAnnouncement -> appCoroutineScope.launch {
@@ -131,6 +134,8 @@ class HomePresenter(
             showAvatarIndicator = showAvatarIndicator,
             hasNetworkConnection = isOnline,
             currentHomeNavigationBarItem = currentHomeNavigationBarItem,
+            enabledNavigationItems = enabledNavigationItems,
+            showStartChat = brandFeatureConfig.hasStartChat,
             roomListState = roomListState,
             homeSpacesState = homeSpacesState,
             snackbarMessage = snackbarMessage,

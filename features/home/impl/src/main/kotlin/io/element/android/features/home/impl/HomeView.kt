@@ -8,6 +8,7 @@
 
 package io.element.android.features.home.impl
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,18 +27,20 @@ import androidx.compose.material3.FabPosition
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import io.element.android.compound.theme.ElementTheme
-import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.home.impl.components.HomeTopBar
 import io.element.android.features.home.impl.components.MultiAccountAnnouncementBottomSheet
 import io.element.android.features.home.impl.components.RoomListContentView
@@ -57,11 +60,6 @@ import io.element.android.features.home.impl.spaces.HomeSpacesView
 import io.element.android.libraries.androidutils.throttler.FirstThrottler
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
-import io.element.android.libraries.designsystem.theme.components.FloatingActionButton
-import io.element.android.libraries.designsystem.theme.components.HorizontalFloatingToolbar
-import io.element.android.libraries.designsystem.theme.components.HorizontalFloatingToolbarItem
-import io.element.android.libraries.designsystem.theme.components.HorizontalFloatingToolbarSeparator
-import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.utils.lazyColumnContentPadding
 import io.element.android.libraries.designsystem.utils.scaffoldScrollableContentInsets
@@ -70,7 +68,6 @@ import io.element.android.libraries.designsystem.utils.snackbar.rememberSnackbar
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
-import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.coroutines.launch
 
 @Composable
@@ -92,11 +89,11 @@ fun HomeView(
     modifier: Modifier = Modifier,
     leaveRoomView: @Composable () -> Unit,
 ) {
-    val state: RoomListState = homeState.roomListState
+    val state = homeState.roomListState.takeIf { homeState.isMessagesSelected }
     val coroutineScope = rememberCoroutineScope()
     val firstThrottler = remember { FirstThrottler(300, coroutineScope) }
     Box(modifier) {
-        if (state.contextMenu is RoomListState.ContextMenu.Shown) {
+        if (state?.contextMenu is RoomListState.ContextMenu.Shown) {
             RoomListContextMenu(
                 contextMenu = state.contextMenu,
                 canReportRoom = state.canReportRoom,
@@ -105,7 +102,7 @@ fun HomeView(
                 onReportRoomClick = onReportRoomClick,
             )
         }
-        if (state.declineInviteMenu is RoomListState.DeclineInviteMenu.Shown) {
+        if (state?.declineInviteMenu is RoomListState.DeclineInviteMenu.Shown) {
             RoomListDeclineInviteMenu(
                 menu = state.declineInviteMenu,
                 canReportRoom = state.canReportRoom,
@@ -135,7 +132,7 @@ fun HomeView(
             onSwitchToAccount = onSwitchToAccount,
         )
 
-        if (state.globalSearchState.isEnabled) {
+        if (state?.globalSearchState?.isEnabled == true) {
             GlobalSearchView(
                 state = state.globalSearchState,
                 onSelectSearchResult = { roomId, eventId -> if (firstThrottler.canHandle()) onRoomClick(roomId, eventId) },
@@ -143,7 +140,7 @@ fun HomeView(
                     .fillMaxSize()
                     .background(ElementTheme.colors.bgCanvasDefault),
             )
-        } else {
+        } else if (state != null) {
             // This overlaid view will only be visible when state.displaySearchResults is true
             RoomListSearchView(
                 state = state.searchState,
@@ -180,13 +177,14 @@ private fun HomeScaffold(
     val appBarState = rememberTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(appBarState)
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
-    val roomListState: RoomListState = state.roomListState
+    val roomListState = state.roomListState
+    val startChatAction = onStartChatClick.takeIf { state.showStartChat }
 
     BackHandler(enabled = state.isBackHandlerEnabled) {
-        if (state.currentHomeNavigationBarItem != HomeNavigationBarItem.Chats) {
+        if (state.canNavigateBackToMessages) {
             state.eventSink(HomeEvent.SelectHomeNavigationBarItem(HomeNavigationBarItem.Chats))
         } else {
-            val spaceFiltersState = state.roomListState.spaceFiltersState
+            val spaceFiltersState = roomListState?.spaceFiltersState
             if (spaceFiltersState is SpaceFiltersState.Selected) {
                 spaceFiltersState.eventSink(SpaceFiltersEvent.Selected.ClearSelection)
             }
@@ -195,6 +193,7 @@ private fun HomeScaffold(
 
     val roomsLazyListState = rememberLazyListState()
     val spacesLazyListState = rememberLazyListState()
+    var bottomBarHeight by remember { mutableIntStateOf(0) }
 
     Scaffold(
         modifier = modifier,
@@ -203,16 +202,16 @@ private fun HomeScaffold(
                 selectedNavigationItem = state.currentHomeNavigationBarItem,
                 currentUserAndNeighbors = state.currentUserAndNeighbors,
                 showAvatarIndicator = state.showAvatarIndicator,
-                areSearchResultsDisplayed = if (roomListState.globalSearchState.isEnabled) {
-                    roomListState.globalSearchState.isSearchActive
-                } else {
-                    roomListState.searchState.isSearchActive
+                areSearchResultsDisplayed = state.isMessagesSelected && when {
+                    roomListState == null -> false
+                    roomListState.globalSearchState.isEnabled -> roomListState.globalSearchState.isSearchActive
+                    else -> roomListState.searchState.isSearchActive
                 },
                 onToggleSearch = {
-                    if (roomListState.globalSearchState.isEnabled) {
+                    if (roomListState?.globalSearchState?.isEnabled == true) {
                         roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
                     } else {
-                        roomListState.eventSink(RoomListEvent.ToggleSearchResults)
+                        roomListState?.eventSink?.invoke(RoomListEvent.ToggleSearchResults)
                     }
                 },
                 onMenuActionClick = onMenuActionClick,
@@ -224,9 +223,11 @@ private fun HomeScaffold(
                 },
                 scrollBehavior = scrollBehavior,
                 displayFilters = state.displayRoomListFilters,
-                filtersState = roomListState.filtersState,
-                spaceFiltersState = roomListState.spaceFiltersState,
+                filtersState = roomListState?.filtersState,
+                spaceFiltersState = roomListState?.spaceFiltersState ?: SpaceFiltersState.Disabled,
                 canReportBug = state.canReportBug,
+                // Empty Spaces already has a Create Space button.
+                onCreateSpaceClick = onCreateSpaceClick.takeIf { state.homeSpacesState?.spaceRooms?.isNotEmpty() == true },
             )
         },
         floatingActionButton = {
@@ -234,7 +235,10 @@ private fun HomeScaffold(
             HomeBottomBar(
                 // The Scaffold uses top-only insets so the scrollable content can go edge-to-edge behind the
                 // navigation bar, so the floating toolbar has to apply the bottom inset itself to avoid overlapping it.
-                modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .onSizeChanged { bottomBarHeight = it.height },
+                enabledItems = state.enabledNavigationItems,
                 currentHomeNavigationBarItem = state.currentHomeNavigationBarItem,
                 onItemClick = { item ->
                     // scroll to top if selecting the same item
@@ -242,7 +246,8 @@ private fun HomeScaffold(
                         val lazyListStateTarget = when (item) {
                             HomeNavigationBarItem.Chats -> roomsLazyListState
                             HomeNavigationBarItem.Spaces -> spacesLazyListState
-                        }
+                            else -> null
+                        } ?: return@HomeBottomBar
                         coroutineScope.launch {
                             if (lazyListStateTarget.firstVisibleItemIndex > 10) {
                                 lazyListStateTarget.scrollToItem(10)
@@ -255,17 +260,8 @@ private fun HomeScaffold(
                         state.eventSink(HomeEvent.SelectHomeNavigationBarItem(item))
                     }
                 },
-                floatingActionButton = {
-                    when (state.currentHomeNavigationBarItem) {
-                        HomeNavigationBarItem.Chats -> {
-                            HomeFloatingActionButton(onStartChatClick, CommonStrings.action_create_room)
-                        }
-                        HomeNavigationBarItem.Spaces -> {
-                            HomeFloatingActionButton(onCreateSpaceClick, CommonStrings.action_create_space)
-                        }
-                    }
-                },
-                totalUnreadCount = state.totalUnreadCount.toInt(),
+                onStartChatClick = startChatAction,
+                totalUnreadCount = state.totalUnreadCount,
             )
         },
         floatingActionButtonPosition = FabPosition.Center,
@@ -279,7 +275,11 @@ private fun HomeScaffold(
                 top = padding.calculateTopPadding()
             )
             val contentPadding = PaddingValues(
-                bottom = 96.dp,
+                bottom = if (state.enabledNavigationItems.isEmpty() && !state.showStartChat) {
+                    0.dp
+                } else {
+                    maxOf(96.dp, with(LocalDensity.current) { bottomBarHeight.toDp() } + 16.dp)
+                },
             )
             // The nested scroll connection is set on the content and not on the Scaffold, else the top bar would
             // consume the scroll events of its own content.
@@ -289,7 +289,7 @@ private fun HomeScaffold(
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
             ) {
                 when (state.currentHomeNavigationBarItem) {
-                    HomeNavigationBarItem.Chats -> {
+                    HomeNavigationBarItem.Chats -> roomListState?.let {
                         RoomListContentView(
                             contentState = roomListState.contentState,
                             filtersState = roomListState.filtersState,
@@ -300,7 +300,7 @@ private fun HomeScaffold(
                             onSetUpRecoveryClick = onSetUpRecoveryClick,
                             onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
                             onRoomClick = ::onRoomClick,
-                            onCreateRoomClick = onStartChatClick,
+                            onCreateRoomClick = startChatAction,
                             contentPadding = lazyColumnContentPadding + contentPadding,
                             modifier = Modifier
                                 .padding(outerPadding)
@@ -309,70 +309,34 @@ private fun HomeScaffold(
                         SpaceFiltersView(roomListState.spaceFiltersState)
                     }
                     HomeNavigationBarItem.Spaces -> {
-                        HomeSpacesView(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(outerPadding)
-                                .consumeWindowInsets(outerPadding),
-                            contentPadding = lazyColumnContentPadding + contentPadding,
-                            state = state.homeSpacesState,
-                            lazyListState = spacesLazyListState,
-                            onSpaceClick = { spaceId ->
-                                onRoomClick(spaceId)
-                            },
-                            onCreateSpaceClick = onCreateSpaceClick,
-                            // TODO use actual callbacks for this
-                            onExploreClick = {},
-                        )
+                        state.homeSpacesState?.let { spacesState ->
+                            HomeSpacesView(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(outerPadding)
+                                    .consumeWindowInsets(outerPadding),
+                                contentPadding = lazyColumnContentPadding + contentPadding,
+                                state = spacesState,
+                                lazyListState = spacesLazyListState,
+                                onSpaceClick = { spaceId ->
+                                    onRoomClick(spaceId)
+                                },
+                                onCreateSpaceClick = onCreateSpaceClick,
+                                // TODO use actual callbacks for this
+                                onExploreClick = {},
+                            )
+                        }
                     }
+                    // The scaffold supplies the empty content area for Phase 1 tabs.
+                    HomeNavigationBarItem.Services,
+                    HomeNavigationBarItem.Calendar,
+                    HomeNavigationBarItem.TaskManagement,
+                    null -> Unit
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     )
-}
-
-@Composable
-private fun HomeFloatingActionButton(
-    onClick: () -> Unit,
-    contentDescription: Int,
-    modifier: Modifier = Modifier,
-) {
-    FloatingActionButton(onClick = onClick, modifier = modifier) {
-        Icon(
-            imageVector = CompoundIcons.Plus(),
-            contentDescription = stringResource(id = contentDescription),
-        )
-    }
-}
-
-@Composable
-private fun HomeBottomBar(
-    totalUnreadCount: Int,
-    currentHomeNavigationBarItem: HomeNavigationBarItem,
-    onItemClick: (HomeNavigationBarItem) -> Unit,
-    modifier: Modifier = Modifier,
-    floatingActionButton: (@Composable () -> Unit)?,
-) {
-    HorizontalFloatingToolbar(
-        floatingActionButton = floatingActionButton,
-        modifier = modifier
-            .zIndex(1f),
-    ) {
-        HomeNavigationBarItem.entries.forEachIndexed { index, item ->
-            if (index > 0) {
-                HorizontalFloatingToolbarSeparator()
-            }
-            val isSelected = currentHomeNavigationBarItem == item
-            HorizontalFloatingToolbarItem(
-                icon = item.icon(isSelected),
-                tooltipLabel = stringResource(item.labelRes),
-                isSelected = isSelected,
-                onClick = { onItemClick(item) },
-                counter = totalUnreadCount.takeIf { item == HomeNavigationBarItem.Chats && it > 0 }
-            )
-        }
-    }
 }
 
 internal fun RoomListRoomSummary.contentType() = displayType.ordinal
@@ -398,6 +362,20 @@ internal fun HomeViewPreview(@PreviewParameter(HomeStatePreviewParam::class) sta
         leaveRoomView = {}
     )
 }
+
+@Preview(name = "English, four tabs", locale = "en", widthDp = 320, heightDp = 640)
+@Composable
+internal fun HomeViewCompactEnglishPreview() = HomeViewPreview(aHomeState(totalUnreadCount = 5L))
+
+@Preview(name = "Persian, five tabs", locale = "fa", widthDp = 320, heightDp = 640, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+internal fun HomeViewCompactPersianPreview() = HomeViewPreview(
+    aHomeState(
+        brandFeatures = defaultHomeBrandFeatures.copy(hasSpaces = true),
+        currentHomeNavigationBarItem = HomeNavigationBarItem.TaskManagement,
+        totalUnreadCount = 5L,
+    ),
+)
 
 @Preview
 @Composable

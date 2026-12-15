@@ -23,15 +23,21 @@ data class HomeState(
     val currentUserAndNeighbors: ImmutableList<MatrixUser>,
     val showAvatarIndicator: Boolean,
     val hasNetworkConnection: Boolean,
-    val currentHomeNavigationBarItem: HomeNavigationBarItem,
-    val roomListState: RoomListState,
-    val homeSpacesState: HomeSpacesState,
+    val currentHomeNavigationBarItem: HomeNavigationBarItem?,
+    val enabledNavigationItems: ImmutableList<HomeNavigationBarItem>,
+    val showStartChat: Boolean,
+    val roomListState: RoomListState?,
+    val homeSpacesState: HomeSpacesState?,
     val snackbarMessage: SnackbarMessage?,
     val canReportBug: Boolean,
     val showMultiAccountAnnouncement: Boolean,
     val totalUnreadCount: Long,
     val eventSink: (HomeEvent) -> Unit,
 ) {
-    val isBackHandlerEnabled = currentHomeNavigationBarItem != HomeNavigationBarItem.Chats || roomListState.spaceFiltersState is SpaceFiltersState.Selected
-    val displayRoomListFilters = currentHomeNavigationBarItem == HomeNavigationBarItem.Chats && roomListState.displayFilters
+    val isMessagesSelected = currentHomeNavigationBarItem == HomeNavigationBarItem.Chats
+    val canNavigateBackToMessages = currentHomeNavigationBarItem != null &&
+        !isMessagesSelected && HomeNavigationBarItem.Chats in enabledNavigationItems
+    val isBackHandlerEnabled = canNavigateBackToMessages ||
+        (isMessagesSelected && roomListState?.spaceFiltersState is SpaceFiltersState.Selected)
+    val displayRoomListFilters = isMessagesSelected && roomListState?.displayFilters == true
 }

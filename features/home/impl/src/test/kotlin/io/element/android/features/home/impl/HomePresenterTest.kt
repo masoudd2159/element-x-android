@@ -14,6 +14,7 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.announcement.test.FakeAnnouncementService
+import io.element.android.features.home.impl.roomlist.RoomListState
 import io.element.android.features.home.impl.roomlist.aRoomListState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
 import io.element.android.features.home.impl.spaces.aHomeSpacesState
@@ -50,6 +51,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import poopak.android.brandconfig.BrandFeatureConfig
 import kotlin.time.Duration.Companion.milliseconds
 
 class HomePresenterTest {
@@ -165,6 +167,7 @@ class HomePresenterTest {
     @Test
     fun `present - NavigationBar change`() = runTest {
         val presenter = createHomePresenter(
+            brandFeatureConfig = defaultHomeBrandFeatures.copy(hasSpaces = true),
             sessionStore = InMemorySessionStore(
                 updateUserProfileResult = { _, _, _, _ -> },
             ),
@@ -172,9 +175,78 @@ class HomePresenterTest {
         presenter.test {
             val initialState = awaitItem()
             assertThat(initialState.currentHomeNavigationBarItem).isEqualTo(HomeNavigationBarItem.Chats)
+            assertThat(initialState.homeSpacesState).isNotNull()
+            assertThat(initialState.enabledNavigationItems.last()).isEqualTo(HomeNavigationBarItem.Spaces)
             initialState.eventSink(HomeEvent.SelectHomeNavigationBarItem(HomeNavigationBarItem.Spaces))
             val finalState = awaitItem()
             assertThat(finalState.currentHomeNavigationBarItem).isEqualTo(HomeNavigationBarItem.Spaces)
+        }
+    }
+
+    @Test
+    fun `default Home selects Messages and does not present Spaces`() = runTest {
+        createHomePresenter(homeSpacesPresenter = Presenter { error("Disabled Spaces was presented") }).test {
+            val state = awaitItem()
+            assertThat(state.enabledNavigationItems).containsExactly(
+                HomeNavigationBarItem.Chats,
+                HomeNavigationBarItem.Services,
+                HomeNavigationBarItem.Calendar,
+                HomeNavigationBarItem.TaskManagement,
+            ).inOrder()
+            assertThat(state.showStartChat).isTrue()
+            assertThat(state.homeSpacesState).isNull()
+            assertThat(state.currentHomeNavigationBarItem).isEqualTo(HomeNavigationBarItem.Chats)
+            state.eventSink(HomeEvent.SelectHomeNavigationBarItem(HomeNavigationBarItem.Spaces))
+            expectNoEvents()
+            state.eventSink(HomeEvent.SelectHomeNavigationBarItem(HomeNavigationBarItem.Calendar))
+            val calendar = awaitItem()
+            assertThat(calendar.currentHomeNavigationBarItem).isEqualTo(HomeNavigationBarItem.Calendar)
+            assertThat(calendar.canNavigateBackToMessages).isTrue()
+        }
+    }
+
+    @Test
+    fun `restore keeps an enabled item and falls back when a saved item is unavailable`() {
+        val defaultItems = HomeNavigationBarItem.enabledItems(defaultHomeBrandFeatures)
+        val limitedItems = HomeNavigationBarItem.enabledItems(
+            defaultHomeBrandFeatures.copy(hasMessages = false, hasServices = false, hasTaskManagement = false)
+        )
+        assertThat(HomeNavigationBarItem.restore("task_management", defaultItems)).isEqualTo(HomeNavigationBarItem.TaskManagement)
+        assertThat(HomeNavigationBarItem.restore("spaces", defaultItems)).isEqualTo(HomeNavigationBarItem.Chats)
+        assertThat(HomeNavigationBarItem.restore("missing", limitedItems)).isEqualTo(HomeNavigationBarItem.Calendar)
+        assertThat(HomeNavigationBarItem.restore("calendar", emptyList())).isNull()
+    }
+
+    @Test
+    fun `restored disabled tab falls back to the first enabled tab with no Messages back action`() = runTest {
+        val presenter = createHomePresenter(
+            brandFeatureConfig = defaultHomeBrandFeatures.copy(hasMessages = false, hasServices = false, hasStartChat = false),
+            roomListPresenter = lazy { error("Disabled Messages initialized its presenter") },
+        )
+        Presenter { presenter.present(restoredItemId = "services") }.test {
+            val state = awaitItem()
+            assertThat(state.currentHomeNavigationBarItem).isEqualTo(HomeNavigationBarItem.Calendar)
+            assertThat(state.roomListState).isNull()
+            assertThat(state.isBackHandlerEnabled).isFalse()
+            assertThat(state.showStartChat).isFalse()
+        }
+    }
+
+    @Test
+    fun `all tabs can be disabled`() = runTest {
+        createHomePresenter(
+            brandFeatureConfig = defaultHomeBrandFeatures.copy(
+                hasMessages = false,
+                hasServices = false,
+                hasCalendar = false,
+                hasTaskManagement = false,
+            )
+        ).test {
+            val state = awaitItem()
+            assertThat(state.enabledNavigationItems).isEmpty()
+            assertThat(state.currentHomeNavigationBarItem).isNull()
+            assertThat(state.isBackHandlerEnabled).isFalse()
+            assertThat(state.showStartChat).isTrue()
         }
     }
 
@@ -311,21 +383,24 @@ internal fun TestScope.createHomePresenter(
     snackbarDispatcher: SnackbarDispatcher = SnackbarDispatcher(),
     rageshakeFeatureAvailability: RageshakeFeatureAvailability = RageshakeFeatureAvailability { flowOf(false) },
     indicatorService: IndicatorService = FakeIndicatorService(),
+    roomListPresenter: Lazy<Presenter<RoomListState>> = lazy { Presenter { aRoomListState() } },
     homeSpacesPresenter: Presenter<HomeSpacesState> = Presenter { aHomeSpacesState() },
     sessionStore: SessionStore = InMemorySessionStore(),
     announcementService: AnnouncementService = FakeAnnouncementService(),
     featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
+    brandFeatureConfig: BrandFeatureConfig = defaultHomeBrandFeatures,
     appCoroutineScope: CoroutineScope = backgroundScope,
 ) = HomePresenter(
     client = client,
     syncService = syncService,
     snackbarDispatcher = snackbarDispatcher,
     indicatorService = indicatorService,
-    roomListPresenter = { aRoomListState() },
+    roomListPresenter = roomListPresenter,
     homeSpacesPresenter = homeSpacesPresenter,
     rageshakeFeatureAvailability = rageshakeFeatureAvailability,
     sessionStore = sessionStore,
     announcementService = announcementService,
     featureFlagService = featureFlagService,
+    brandFeatureConfig = brandFeatureConfig,
     appCoroutineScope = appCoroutineScope,
 )

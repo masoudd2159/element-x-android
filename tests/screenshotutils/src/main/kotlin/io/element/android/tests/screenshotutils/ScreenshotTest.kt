@@ -10,6 +10,8 @@ package io.element.android.tests.screenshotutils
 
 import android.content.res.Configuration
 import android.os.LocaleList
+import android.text.TextUtils
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.cash.paparazzi.RenderExtension
@@ -38,7 +42,7 @@ object ScreenshotTest {
     fun runTest(
         paparazzi: Paparazzi,
         preview: ComposablePreview<AndroidPreviewInfo>,
-        localeStr: String,
+        localeStr: String = preview.localeOrEnglish(),
     ) {
         val locale = localeStr.toLocale()
         // Needed for regional settings, as first day of week
@@ -49,6 +53,11 @@ object ScreenshotTest {
         paparazzi.snapshot {
             CompositionLocalProvider(
                 LocalInspectionMode provides true,
+                LocalLayoutDirection provides if (TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL) {
+                    LayoutDirection.Rtl
+                } else {
+                    LayoutDirection.Ltr
+                },
                 LocalDensity provides Density(
                     density = LocalDensity.current.density,
                     fontScale = preview.previewInfo.fontScale,
@@ -104,6 +113,8 @@ private fun String.toLocale(): Locale {
     }
 }
 
+private fun ComposablePreview<AndroidPreviewInfo>.localeOrEnglish() = previewInfo.locale.ifBlank { "en" }
+
 fun createScreenshotIdFor(preview: ComposablePreview<AndroidPreviewInfo>) = buildList {
     // `name` here can be `Day`, `Night`, or nothing at all
     if (preview.previewInfo.name.isNotEmpty()) {
@@ -122,7 +133,7 @@ fun createScreenshotIdFor(preview: ComposablePreview<AndroidPreviewInfo>) = buil
 object PaparazziPreviewRule {
     fun createFor(
         preview: ComposablePreview<AndroidPreviewInfo>,
-        locale: String,
+        locale: String = preview.localeOrEnglish(),
         deviceConfig: DeviceConfig = ScreenshotTest.defaultDeviceConfig,
         renderExtensions: Set<RenderExtension> = emptySet(),
     ): Paparazzi {

@@ -28,6 +28,12 @@ data class BrandConfig(
     val iconBackground: String = "#FFFFFF",
     val adaptiveIconExtent: Int = 60,
     val logoExtentFraction: Double = 314.0 / 330,
+    val hasMessages: Boolean = true,
+    val hasServices: Boolean = true,
+    val hasCalendar: Boolean = true,
+    val hasTaskManagement: Boolean = true,
+    val hasSpaces: Boolean = false,
+    val hasStartChat: Boolean = true,
 ) {
     val firebasePushGateway: String
         get() = "https://$backendHost/_matrix/push/v1/notify"
@@ -262,6 +268,12 @@ android {
                 resValue("string", "brand_backend_host", brand.backendHost)
                 resValue("string", "brand_services_host", brand.servicesHost)
                 resValue("string", "brand_firebase_push_gateway", brand.firebasePushGateway)
+                resValue("bool", "brand_has_messages", brand.hasMessages.toString())
+                resValue("bool", "brand_has_services", brand.hasServices.toString())
+                resValue("bool", "brand_has_calendar", brand.hasCalendar.toString())
+                resValue("bool", "brand_has_task_management", brand.hasTaskManagement.toString())
+                resValue("bool", "brand_has_spaces", brand.hasSpaces.toString())
+                resValue("bool", "brand_has_start_chat", brand.hasStartChat.toString())
             }
         }
     }

@@ -96,7 +96,7 @@ import kotlinx.coroutines.flow.filter
 
 @Composable
 fun HomeTopBar(
-    selectedNavigationItem: HomeNavigationBarItem,
+    selectedNavigationItem: HomeNavigationBarItem?,
     currentUserAndNeighbors: ImmutableList<MatrixUser>,
     showAvatarIndicator: Boolean,
     areSearchResultsDisplayed: Boolean,
@@ -107,9 +107,10 @@ fun HomeTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     canReportBug: Boolean,
     displayFilters: Boolean,
-    filtersState: RoomListFiltersState,
+    filtersState: RoomListFiltersState?,
     spaceFiltersState: SpaceFiltersState,
     modifier: Modifier = Modifier,
+    onCreateSpaceClick: (() -> Unit)? = null,
 ) {
     val contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
     Column(modifier) {
@@ -134,16 +135,16 @@ fun HomeTopBar(
                             is SpaceFiltersState.Selecting -> stringResource(selectedNavigationItem.labelRes)
                         }
                     }
-                    HomeNavigationBarItem.Spaces -> null
+                    HomeNavigationBarItem.Spaces, null -> null
+                    HomeNavigationBarItem.Services,
+                    HomeNavigationBarItem.Calendar,
+                    HomeNavigationBarItem.TaskManagement -> stringResource(selectedNavigationItem.labelRes)
                 }
                 if (displayTitle != null) {
-                    val style = when (spaceFiltersState) {
-                        // Space name
-                        is SpaceFiltersState.Selected -> ElementTheme.typography.fontHeadingSmMedium
-                        // "Chats"
-                        SpaceFiltersState.Disabled,
-                        is SpaceFiltersState.Unselected,
-                        is SpaceFiltersState.Selecting -> ElementTheme.typography.fontHeadingLgBold
+                    val style = if (selectedNavigationItem == HomeNavigationBarItem.Chats && spaceFiltersState is SpaceFiltersState.Selected) {
+                        ElementTheme.typography.fontHeadingSmMedium
+                    } else {
+                        ElementTheme.typography.fontHeadingLgBold
                     }
                     AdaptativeTitle(
                         title = displayTitle,
@@ -168,6 +169,13 @@ fun HomeTopBar(
                         canReportBug = canReportBug,
                         spaceFiltersState = spaceFiltersState,
                     )
+                } else if (selectedNavigationItem == HomeNavigationBarItem.Spaces && onCreateSpaceClick != null) {
+                    IconButton(onClick = onCreateSpaceClick) {
+                        Icon(
+                            imageVector = CompoundIcons.Plus(),
+                            contentDescription = stringResource(CommonStrings.action_create_space),
+                        )
+                    }
                 }
             },
             // We want a 16dp left padding for the navigationIcon :
@@ -176,7 +184,7 @@ fun HomeTopBar(
             // 4dp extra padding using left insets
             windowInsets = WindowInsets(left = 4.dp),
         )
-        if (displayFilters) {
+        if (displayFilters && filtersState != null) {
             TopAppBarScrollBehaviorLayout(scrollBehavior = scrollBehavior) {
                 RoomListFiltersView(
                     state = filtersState,

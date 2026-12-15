@@ -13,6 +13,7 @@ import io.element.android.features.home.impl.roomlist.RoomListState
 import io.element.android.features.home.impl.roomlist.RoomListStatePreviewParam
 import io.element.android.features.home.impl.roomlist.aRoomListState
 import io.element.android.features.home.impl.roomlist.aRoomsContentState
+import io.element.android.features.home.impl.roomlist.anEmptyContentState
 import io.element.android.features.home.impl.roomlist.generateRoomListRoomSummaryList
 import io.element.android.features.home.impl.spaces.HomeSpacesState
 import io.element.android.features.home.impl.spaces.aHomeSpacesState
@@ -21,6 +22,16 @@ import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.toImmutableList
+import poopak.android.brandconfig.BrandFeatureConfig
+
+internal val defaultHomeBrandFeatures = BrandFeatureConfig(
+    hasMessages = true,
+    hasServices = true,
+    hasCalendar = true,
+    hasTaskManagement = true,
+    hasSpaces = false,
+    hasStartChat = true,
+)
 
 open class HomeStatePreviewParam : PreviewParameterProvider<HomeState> {
     override val values: Sequence<HomeState>
@@ -35,8 +46,6 @@ open class HomeStatePreviewParam : PreviewParameterProvider<HomeState> {
                         summaries = generateRoomListRoomSummaryList(),
                     )
                 ),
-                // For the bottom nav bar to be visible in the preview, the user must be member of at least one space
-                homeSpacesState = aHomeSpacesState(),
             ),
             aHomeState(
                 currentHomeNavigationBarItem = HomeNavigationBarItem.Spaces,
@@ -50,6 +59,14 @@ open class HomeStatePreviewParam : PreviewParameterProvider<HomeState> {
             ),
         ) + aHomeState(
             showMultiAccountAnnouncement = true,
+        ) + sequenceOf(
+            aHomeState(totalUnreadCount = 5L, currentHomeNavigationBarItem = HomeNavigationBarItem.Services),
+            aHomeState(currentHomeNavigationBarItem = HomeNavigationBarItem.Calendar),
+            aHomeState(currentHomeNavigationBarItem = HomeNavigationBarItem.TaskManagement),
+            aHomeState(
+                brandFeatures = defaultHomeBrandFeatures.copy(hasServices = false, hasStartChat = false),
+                roomListState = aRoomListState(contentState = anEmptyContentState()),
+            ),
         )
 }
 
@@ -59,12 +76,13 @@ internal fun aHomeState(
     showAvatarIndicator: Boolean = false,
     hasNetworkConnection: Boolean = true,
     snackbarMessage: SnackbarMessage? = null,
-    currentHomeNavigationBarItem: HomeNavigationBarItem = HomeNavigationBarItem.Chats,
+    currentHomeNavigationBarItem: HomeNavigationBarItem? = HomeNavigationBarItem.Chats,
     roomListState: RoomListState = aRoomListState(),
     homeSpacesState: HomeSpacesState = aHomeSpacesState(),
     canReportBug: Boolean = true,
     showMultiAccountAnnouncement: Boolean = false,
     totalUnreadCount: Long = 0L,
+    brandFeatures: BrandFeatureConfig = defaultHomeBrandFeatures.copy(hasSpaces = currentHomeNavigationBarItem == HomeNavigationBarItem.Spaces),
     eventSink: (HomeEvent) -> Unit = {}
 ) = HomeState(
     currentUserAndNeighbors = currentUserAndNeighbors.toImmutableList(),
@@ -74,8 +92,10 @@ internal fun aHomeState(
     canReportBug = canReportBug,
     showMultiAccountAnnouncement = showMultiAccountAnnouncement,
     currentHomeNavigationBarItem = currentHomeNavigationBarItem,
-    roomListState = roomListState,
-    homeSpacesState = homeSpacesState,
+    enabledNavigationItems = HomeNavigationBarItem.enabledItems(brandFeatures),
+    showStartChat = brandFeatures.hasStartChat,
+    roomListState = roomListState.takeIf { brandFeatures.hasMessages },
+    homeSpacesState = homeSpacesState.takeIf { brandFeatures.hasSpaces },
     totalUnreadCount = totalUnreadCount,
     eventSink = eventSink,
 )

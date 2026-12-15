@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
@@ -114,6 +116,7 @@ fun HorizontalFloatingToolbarItem(
     modifier: Modifier = Modifier,
     counter: Int? = null,
     forceRenderingTooltip: Boolean = false,
+    minimumItemWidth: Dp = 56.dp,
 ) {
     TooltipBox(
         positionProvider =
@@ -149,7 +152,9 @@ fun HorizontalFloatingToolbarItem(
             }
         ) {
             IconButton(
-                modifier = Modifier.widthIn(min = 56.dp),
+                modifier = Modifier
+                    .widthIn(min = minimumItemWidth)
+                    .semantics { selected = isSelected },
                 colors = colors,
                 onClick = onClick,
             ) {

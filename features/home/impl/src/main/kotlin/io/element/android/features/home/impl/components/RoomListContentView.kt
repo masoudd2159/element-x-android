@@ -78,7 +78,7 @@ fun RoomListContentView(
     onSetUpRecoveryClick: () -> Unit,
     onConfirmRecoveryKeyClick: () -> Unit,
     onRoomClick: (RoomListRoomSummary) -> Unit,
-    onCreateRoomClick: () -> Unit,
+    onCreateRoomClick: (() -> Unit)?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -148,7 +148,7 @@ private fun EmptyView(
     eventSink: (RoomListEvent) -> Unit,
     onSetUpRecoveryClick: () -> Unit,
     onConfirmRecoveryKeyClick: () -> Unit,
-    onCreateRoomClick: () -> Unit,
+    onCreateRoomClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -161,12 +161,14 @@ private fun EmptyView(
             title = null,
             subtitle = text,
             bottomPart = {
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    text = stringResource(CommonStrings.action_start_chat),
-                    leadingIcon = IconSource.Vector(CompoundIcons.Chat()),
-                    onClick = onCreateRoomClick,
-                )
+                if (onCreateRoomClick != null) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        text = stringResource(CommonStrings.action_start_chat),
+                        leadingIcon = IconSource.Vector(CompoundIcons.Chat()),
+                        onClick = onCreateRoomClick,
+                    )
+                }
             },
             modifier = Modifier.align(Alignment.Center),
         )
