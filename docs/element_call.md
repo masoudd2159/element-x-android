@@ -58,8 +58,8 @@ unset.
 Both `apPoopak` and `apHoopoe` use the same call modules. The experimental **Native calls** flag
 selects the native path. With the flag off, the app opens the Embedded widget.
 
-- Embedded uses `element-call-embedded:0.28.2`. The web view serves the existing Compound font
-  resources and applies the current font to the call's CSS typography tokens. A preference change
+- The Gradle version catalogue pins Embedded as `element_call_embedded`. Its web view serves the
+  existing Compound font resources and applies the current font to the call's CSS typography tokens. A preference change
   updates the current page without reloading the call. For custom deployments this works on the
   configured HTTPS origin when the page's style and font policies permit it.
 - The Embedded AAR stores Persian as an inline i18next JSON data URL in its entry script. The app

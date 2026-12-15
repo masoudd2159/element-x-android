@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Element Call catalogues and patch the Persian payload in Embedded 0.28.2.
+"""Validate Element Call catalogues and patch the Persian payload in Embedded.
 
 Copyright (c) 2026 Poopak
 SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
@@ -72,7 +72,7 @@ def embedded_catalogue(archive, translations):
         english = json.loads(aar.read(f'{WEB_ROOT}/assets/{english_name[1].decode()}'), object_pairs_hook=unique_json_keys)
 
     inline = [match for match in DATA_URL.finditer(bundle) if sha256(b64decode(match[1])).hexdigest() == UPSTREAM_FA_SHA256]
-    assert len(inline) == 1, f'Expected one inline Persian catalogue from Element Call Embedded 0.28.2: {archive}'
+    assert len(inline) == 1, f'Expected one inline Persian catalogue in the Element Call Embedded AAR: {archive}'
     defaults = dict(web_strings(english))
     translations_by_path = list(web_strings(persian))
     targets = dict(translations_by_path)
