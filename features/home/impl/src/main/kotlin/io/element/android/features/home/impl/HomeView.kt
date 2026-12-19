@@ -87,6 +87,7 @@ fun HomeView(
     onDeclineInviteAndBlockUser: (roomSummary: RoomListRoomSummary) -> Unit,
     acceptDeclineInviteView: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit = { _, _ -> },
     leaveRoomView: @Composable () -> Unit,
 ) {
     val state = homeState.roomListState.takeIf { homeState.isMessagesSelected }
@@ -130,6 +131,7 @@ fun HomeView(
             onCreateSpaceClick = { if (firstThrottler.canHandle()) onCreateSpaceClick() },
             onMenuActionClick = onMenuActionClick,
             onSwitchToAccount = onSwitchToAccount,
+            taskManagementContent = taskManagementContent,
         )
 
         if (state?.globalSearchState?.isEnabled == true) {
@@ -168,6 +170,7 @@ private fun HomeScaffold(
     onCreateSpaceClick: () -> Unit,
     onMenuActionClick: (RoomListMenuAction) -> Unit,
     onSwitchToAccount: (SessionId) -> Unit,
+    taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     fun onRoomClick(room: RoomListRoomSummary) {
@@ -327,10 +330,25 @@ private fun HomeScaffold(
                             )
                         }
                     }
+                    HomeNavigationBarItem.TaskManagement -> {
+                        if (HomeNavigationBarItem.TaskManagement in state.enabledNavigationItems) {
+                            taskManagementContent(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(outerPadding)
+                                    .consumeWindowInsets(outerPadding)
+                                    .padding(lazyColumnContentPadding)
+                                    .consumeWindowInsets(lazyColumnContentPadding)
+                                    .padding(contentPadding),
+                            ) {
+                                val destination = state.enabledNavigationItems.firstOrNull { it != HomeNavigationBarItem.TaskManagement }
+                                destination?.let { state.eventSink(HomeEvent.SelectHomeNavigationBarItem(it)) }
+                            }
+                        }
+                    }
                     // The scaffold supplies the empty content area for Phase 1 tabs.
                     HomeNavigationBarItem.Services,
                     HomeNavigationBarItem.Calendar,
-                    HomeNavigationBarItem.TaskManagement,
                     null -> Unit
                 }
             }

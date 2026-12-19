@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_task_management_authentication_error">Could not sign in to Task Management.</string>
+    <string name="screen_task_management_web_error">Could not load Task Management.</string>
+    <string name="screen_task_management_webview_unsupported">Update Android System WebView to use Task Management.</string>
+</resources>

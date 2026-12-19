@@ -21,9 +21,11 @@ class RetrofitFactory(
     private val callFactory: () -> Call.Factory,
     private val json: () -> JsonProvider,
 ) {
-    fun create(baseUrl: String): Retrofit = Retrofit.Builder()
+    fun create(baseUrl: String): Retrofit = create(baseUrl, callFactory())
+
+    fun create(baseUrl: String, callFactory: Call.Factory): Retrofit = Retrofit.Builder()
         .baseUrl(baseUrl.ensureTrailingSlash())
         .addConverterFactory(json()().asConverterFactory("application/json".toMediaType()))
-        .callFactory(callFactory())
+        .callFactory(callFactory)
         .build()
 }

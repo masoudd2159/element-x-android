@@ -44,6 +44,7 @@ import io.element.android.features.leaveroom.api.LeaveRoomRenderer
 import io.element.android.features.reportroom.api.ReportRoomEntryPoint
 import io.element.android.features.rolesandpermissions.api.ChangeRoomMemberRolesEntryPoint
 import io.element.android.features.rolesandpermissions.api.ChangeRoomMemberRolesListType
+import io.element.android.features.taskmanagement.api.TaskManagementRenderer
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.architecture.BackstackView
 import io.element.android.libraries.architecture.BaseFlowNode
@@ -90,6 +91,7 @@ class HomeFlowNode(
     private val changeRoomMemberRolesEntryPoint: ChangeRoomMemberRolesEntryPoint,
     private val leaveRoomRenderer: LeaveRoomRenderer,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
+    private val taskManagementRenderer: Lazy<TaskManagementRenderer> = lazy { error("Task Management renderer is required") },
 ) : BaseFlowNode<HomeFlowNode.NavTarget>(
     backstack = BackStack(
         initialElement = NavTarget.Root,
@@ -241,6 +243,9 @@ class HomeFlowNode(
                 onReportRoomClick = ::navigateToReportRoom,
                 onDeclineInviteAndBlockUser = ::navigateToDeclineInviteAndBlockUser,
                 modifier = modifier,
+                taskManagementContent = { contentModifier, onClose ->
+                    taskManagementRenderer.value.Render(onClose, contentModifier)
+                },
                 acceptDeclineInviteView = {
                     state.roomListState?.let { roomListState ->
                         acceptDeclineInviteView.Render(

@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.plus
 import poopak.android.brandconfig.BrandFeatureConfig
+import poopak.android.brandconfig.BrandHosts
 import java.io.File
 
 @BindingContainer
@@ -76,6 +77,13 @@ object AppBindingContainer {
             hasStartChat = resources.getBoolean(R.bool.brand_has_start_chat),
         )
     }
+
+    @Provides
+    fun providesBrandHosts(): BrandHosts = BrandHosts(
+        backendHost = BuildConfig.BACKEND_HOST,
+        webHost = BuildConfig.WEB_HOST,
+        servicesHost = BuildConfig.SERVICES_HOST,
+    )
 
     @Provides
     @AppCoroutineScope

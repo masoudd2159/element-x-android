@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_task_management_authentication_error">ورود به مدیریت وظایف انجام نشد.</string>
+    <string name="screen_task_management_web_error">بارگیری مدیریت وظایف انجام نشد.</string>
+    <string name="screen_task_management_webview_unsupported">برای استفاده از مدیریت وظایف، Android System WebView را به‌روزرسانی کنید.</string>
+</resources>
