@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.plus
+import poopak.android.brandconfig.BrandFeatureConfig
 import java.io.File
 
 @BindingContainer
@@ -61,6 +62,19 @@ object AppBindingContainer {
     @Provides
     fun providesResources(@ApplicationContext context: Context): Resources {
         return context.resources
+    }
+
+    @Provides
+    fun providesBrandFeatureConfig(@ApplicationContext context: Context): BrandFeatureConfig {
+        val resources = context.resources
+        return BrandFeatureConfig(
+            hasMessages = resources.getBoolean(R.bool.brand_has_messages),
+            hasServices = resources.getBoolean(R.bool.brand_has_services),
+            hasCalendar = resources.getBoolean(R.bool.brand_has_calendar),
+            hasTaskManagement = resources.getBoolean(R.bool.brand_has_task_management),
+            hasSpaces = resources.getBoolean(R.bool.brand_has_spaces),
+            hasStartChat = resources.getBoolean(R.bool.brand_has_start_chat),
+        )
     }
 
     @Provides

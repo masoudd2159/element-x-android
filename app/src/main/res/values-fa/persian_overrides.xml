@@ -2125,4 +2125,26 @@
     <string name="troubleshoot_notifications_test_unified_push_gateway_success">"آدرس \u2068%1$s\u2069 به یک درگاه Matrix تعلق دارد."</string>
     <string name="troubleshoot_notifications_test_unified_push_gateway_invalid">"آدرس \u2068%1$s\u2069 به درگاه Matrix تعلق ندارد."</string>
     <string name="troubleshoot_notifications_test_unified_push_gateway_error">"بررسی درگاه «\u2068%1$s\u2069» با خطا روبه‌رو شد. جزئیات خطا\n\u2068%2$s\u2069"</string>
+    <string name="a11y_link">"لینک"</string>
+    <string name="a11y_send_sticker">"ارسال استیکر: %1$s"</string>
+    <string name="a11y_timeline_jumped_to_bottom">"به جدیدترین پیام رفتید"</string>
+    <string name="action_undo">"واگرد"</string>
+    <string name="common_forever">"برای همیشه"</string>
+    <string name="common_link">"لینک"</string>
+    <string name="common_stickers">"استیکرها"</string>
+    <string name="screen_roomlist_filter_mentions">"منشن‌ها"</string>
+    <string name="screen_roomlist_filter_mentions_empty_state_title">"هیچ منشن خوانده‌نشده‌ای ندارید"</string>
+    <string name="screen_media_upload_preview_a11y_markup_blur">"محو کردن"</string>
+    <string name="screen_media_upload_preview_a11y_markup_color">"انتخاب رنگ"</string>
+    <string name="screen_media_upload_preview_a11y_markup_open">"نقاشی روی تصویر"</string>
+    <string name="screen_media_upload_preview_a11y_markup_pen_regular">"قلم معمولی"</string>
+    <string name="screen_media_upload_preview_a11y_markup_pen_thick">"قلم ضخیم"</string>
+    <string name="screen_media_upload_preview_a11y_markup_pen_thin">"قلم نازک"</string>
+    <string name="screen_notification_settings_show_content_subtitle_android">"پیش‌نمایش فرستنده و محتوای پیام در اعلان‌های این دستگاه"</string>
+    <string name="screen_notification_settings_show_content_title_android">"نمایش محتوا در اعلان‌ها"</string>
+    <string name="screen_room_details_message_retention_title">"مدت نگهداری پیام‌ها"</string>
+    <plurals name="screen_room_select_sent_toast">
+        <item quantity="one">"به %1$d گفتگو ارسال شد"</item>
+        <item quantity="other">"به %1$d گفتگو ارسال شد"</item>
+    </plurals>
 </resources>

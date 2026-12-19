@@ -1,10 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="brand_firebase_push_gateway" translatable="false"></string>
-    <bool name="brand_has_messages">true</bool>
-    <bool name="brand_has_services">true</bool>
-    <bool name="brand_has_calendar">true</bool>
-    <bool name="brand_has_task_management">true</bool>
-    <bool name="brand_has_spaces">false</bool>
-    <bool name="brand_has_start_chat">true</bool>
 </resources>
