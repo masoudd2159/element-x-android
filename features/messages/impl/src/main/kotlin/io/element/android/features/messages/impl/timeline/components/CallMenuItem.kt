@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.impl.timeline.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,18 +19,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.messages.impl.topbars.ConversationToolbarIconButton
 import io.element.android.features.roomcall.api.RoomCallState
 import io.element.android.features.roomcall.api.RoomCallStatePreviewParam
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Icon
-import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.ui.strings.CommonStrings
 
@@ -66,10 +68,14 @@ private fun StandByCallMenuItem(
     onJoinCallClick: (isAudioCall: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         // Only show voice call in DMs
         if (roomCallState.isDM) {
-            IconButton(
+            ConversationToolbarIconButton(
                 onClick = { onJoinCallClick(true) },
                 enabled = roomCallState.canStartCall,
             ) {
@@ -79,7 +85,7 @@ private fun StandByCallMenuItem(
                 )
             }
         }
-        IconButton(
+        ConversationToolbarIconButton(
             onClick = { onJoinCallClick(false) },
             enabled = roomCallState.canStartCall,
         ) {
@@ -122,7 +128,6 @@ private fun OnGoingCallMenuItem(
                 text = stringResource(CommonStrings.action_join),
                 style = ElementTheme.typography.fontBodyMdMedium
             )
-            Spacer(Modifier.width(8.dp))
         }
     } else {
         // Else user is already in the call, hide the button.

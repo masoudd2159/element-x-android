@@ -9,8 +9,9 @@ package io.element.android.features.taskmanagement.impl
 
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import poopak.android.auth.httpsRoot
+import poopak.android.auth.sameOrigin
 import poopak.android.brandconfig.BrandHosts
-import java.net.URI
 
 internal class TaskManagementConfig private constructor(
     val backend: HttpUrl,
@@ -56,14 +57,3 @@ internal class TaskManagementConfig private constructor(
         }
     }
 }
-
-private fun httpsRoot(value: String): HttpUrl? {
-    val uri = runCatching { URI(value).parseServerAuthority() }.getOrNull() ?: return null
-    if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank() || uri.rawUserInfo != null ||
-        uri.port !in listOf(-1, 443) || uri.rawPath !in listOf("", "/") || uri.rawQuery != null || uri.rawFragment != null
-    ) return null
-    return value.toHttpUrlOrNull()
-}
-
-private fun HttpUrl.sameOrigin(other: HttpUrl): Boolean =
-    scheme == "https" && host == other.host && port == other.port && username.isEmpty() && password.isEmpty()

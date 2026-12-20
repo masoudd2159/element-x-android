@@ -26,6 +26,7 @@ dependencies {
     implementation(projects.libraries.matrix.api)
     implementation(projects.libraries.network)
     implementation(projects.libraries.poopakBrandconfig)
+    implementation(projects.libraries.poopakAuth)
     implementation(projects.libraries.sessionStorage.api)
     implementation(projects.libraries.uiStrings)
     implementation(libs.androidx.webkit)

@@ -8,28 +8,37 @@
 
 package io.element.android.features.messages.impl.topbars
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
@@ -49,6 +58,7 @@ import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.preview.ROOM_NAME
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
 import io.element.android.libraries.designsystem.theme.components.Icon
+import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
 import io.element.android.libraries.matrix.api.user.DisplayedStatus
@@ -72,78 +82,113 @@ internal fun MessagesViewTopBar(
     onRoomDetailsClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showExcel: Boolean = false,
     menuActions: @Composable RowScope.() -> Unit,
 ) {
-    TopAppBar(
-        modifier = modifier.padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()),
-        navigationIcon = {
-            BackButton(onClick = onBackClick)
-        },
-        title = {
-            val roundedCornerShape = RoundedCornerShape(8.dp)
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(roundedCornerShape)
-                    .clickable { onRoomDetailsClick() }
-                    .semantics { heading() },
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val titleModifier = Modifier.weight(1f, fill = false)
-                RoomAvatarAndNameRow(
-                    roomName = roomName,
-                    roomAvatar = roomAvatar,
-                    isTombstoned = isTombstoned,
-                    heroes = heroes,
-                    dmUserStatus = dmUserStatus,
-                    modifier = titleModifier
+    BoxWithConstraints(modifier.padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues())) {
+        // Keep the room title, avatar and all action touch targets usable on small windows.
+        val compact = showExcel && maxWidth < 360.dp
+        Column {
+            TopAppBar(
+                navigationIcon = {
+                    BackButton(onClick = onBackClick)
+                },
+                title = {
+                    val roundedCornerShape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(roundedCornerShape)
+                            .clickable { onRoomDetailsClick() }
+                            .semantics { heading() },
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val titleModifier = Modifier.weight(1f, fill = false)
+                        RoomAvatarAndNameRow(
+                            roomName = roomName,
+                            roomAvatar = roomAvatar,
+                            isTombstoned = isTombstoned,
+                            heroes = heroes,
+                            dmUserStatus = dmUserStatus,
+                            modifier = titleModifier
+                        )
+
+                        val iconModifier = Modifier.size(16.dp)
+
+                        when (dmUserIdentityState) {
+                            IdentityState.Verified -> {
+                                Icon(
+                                    modifier = iconModifier,
+                                    imageVector = CompoundIcons.Verified(),
+                                    tint = ElementTheme.colors.iconSuccessPrimary,
+                                    contentDescription = null,
+                                )
+                            }
+                            IdentityState.VerificationViolation -> {
+                                Icon(
+                                    modifier = iconModifier,
+                                    imageVector = CompoundIcons.ErrorSolid(),
+                                    tint = ElementTheme.colors.iconCriticalPrimary,
+                                    contentDescription = null,
+                                )
+                            }
+                            IdentityState.Pinned,
+                            IdentityState.PinViolation,
+                            null -> Unit
+                        }
+
+                        when (sharedHistoryIcon) {
+                            SharedHistoryIcon.NONE -> Unit
+                            SharedHistoryIcon.SHARED -> Icon(
+                                modifier = iconModifier,
+                                imageVector = CompoundIcons.History(),
+                                tint = ElementTheme.colors.iconInfoPrimary,
+                                contentDescription = stringResource(CommonStrings.common_shared_history),
+                            )
+                            SharedHistoryIcon.WORLD_READABLE -> Icon(
+                                modifier = iconModifier,
+                                imageVector = CompoundIcons.UserProfileSolid(),
+                                tint = ElementTheme.colors.iconInfoPrimary,
+                                contentDescription = stringResource(CommonStrings.common_world_readable_history),
+                            )
+                        }
+                    }
+                },
+                actions = { if (!compact) menuActions() },
+                windowInsets = WindowInsets(0.dp)
+            )
+            if (compact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(ElementTheme.colors.bgCanvasDefault),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = menuActions,
                 )
-
-                val iconModifier = Modifier.size(16.dp)
-
-                when (dmUserIdentityState) {
-                    IdentityState.Verified -> {
-                        Icon(
-                            modifier = iconModifier,
-                            imageVector = CompoundIcons.Verified(),
-                            tint = ElementTheme.colors.iconSuccessPrimary,
-                            contentDescription = null,
-                        )
-                    }
-                    IdentityState.VerificationViolation -> {
-                        Icon(
-                            modifier = iconModifier,
-                            imageVector = CompoundIcons.ErrorSolid(),
-                            tint = ElementTheme.colors.iconCriticalPrimary,
-                            contentDescription = null,
-                        )
-                    }
-                    IdentityState.Pinned,
-                    IdentityState.PinViolation,
-                    null -> Unit
-                }
-
-                when (sharedHistoryIcon) {
-                    SharedHistoryIcon.NONE -> Unit
-                    SharedHistoryIcon.SHARED -> Icon(
-                        modifier = iconModifier,
-                        imageVector = CompoundIcons.History(),
-                        tint = ElementTheme.colors.iconInfoPrimary,
-                        contentDescription = stringResource(CommonStrings.common_shared_history),
-                    )
-                    SharedHistoryIcon.WORLD_READABLE -> Icon(
-                        modifier = iconModifier,
-                        imageVector = CompoundIcons.UserProfileSolid(),
-                        tint = ElementTheme.colors.iconInfoPrimary,
-                        contentDescription = stringResource(CommonStrings.common_world_readable_history),
-                    )
-                }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ConversationToolbarIconButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val buttonSize = DpSize(42.dp, 48.dp)
+    val viewConfiguration = LocalViewConfiguration.current
+    // Keep touch-target expansion within each adjacent toolbar slot.
+    CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides buttonSize.width,
+        LocalViewConfiguration provides object : ViewConfiguration by viewConfiguration {
+            override val minimumTouchTargetSize = buttonSize
         },
-        actions = menuActions,
-        windowInsets = WindowInsets(0.dp)
-    )
+    ) {
+        Box(modifier = Modifier.size(buttonSize.width, buttonSize.height), contentAlignment = Alignment.Center) {
+            IconButton(onClick = onClick, enabled = enabled, content = content)
+        }
+    }
 }
 
 @Composable
@@ -169,7 +214,7 @@ private fun RoomAvatarAndNameRow(
         DisplayNameWithStatus(
             name = roomName ?: stringResource(CommonStrings.common_no_room_name),
             status = dmUserStatus,
-            modifier = Modifier.padding(start = 8.dp),
+            modifier = Modifier.padding(start = 4.dp),
             style = ElementTheme.typography.fontBodyLgMedium,
             nameColor = ElementTheme.colors.textPrimary,
             nameFontStyle = FontStyle.Italic.takeIf { roomName == null },
@@ -195,6 +240,7 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
         dmUserStatus: DisplayedStatus? = null,
         displayThreads: Boolean = false,
         showTaskManagement: Boolean = false,
+        showExcel: Boolean = false,
     ) = MessagesViewTopBar(
         roomName = roomName,
         roomAvatar = roomAvatar,
@@ -205,6 +251,7 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
         dmUserStatus = dmUserStatus,
         onRoomDetailsClick = {},
         onBackClick = {},
+        showExcel = showExcel,
         menuActions = {
             MessagesMenuActions(
                 roomCallState = roomCallState,
@@ -213,6 +260,7 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
                 onThreadsListClick = {},
                 showTaskManagement = showTaskManagement,
                 onTaskManagementClick = {},
+                showExcel = showExcel,
             )
         }
     )
@@ -273,5 +321,6 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
         )
         HorizontalDivider()
         AMessagesViewTopBar(showTaskManagement = true)
+        AMessagesViewTopBar(showTaskManagement = true, showExcel = true)
     }
 }

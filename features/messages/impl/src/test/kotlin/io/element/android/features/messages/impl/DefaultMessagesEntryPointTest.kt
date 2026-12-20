@@ -85,7 +85,8 @@ class DefaultMessagesEntryPointTest {
                 timelineController = createTimelineController(),
                 knockRequestsListEntryPoint = FakeKnockRequestsListEntryPoint(),
                 coroutineDispatchers = testCoroutineDispatchers(),
-                hasVulkanSupport = DeviceHasVulkanSupport(mockk(relaxed = true))
+                hasVulkanSupport = DeviceHasVulkanSupport(mockk(relaxed = true)),
+                brandFeatureConfig = mockk(relaxed = true),
             )
         }
         val callback = object : MessagesEntryPoint.Callback {

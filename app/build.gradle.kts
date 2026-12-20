@@ -41,6 +41,9 @@ plugins {
 android {
     namespace = "io.element.android.x"
 
+    // Brand feature tests read the generated per-flavor Android resources.
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     defaultConfig {
         applicationId = BuildTimeConfig.APPLICATION_ID
         targetSdk = Versions.TARGET_SDK
@@ -238,6 +241,7 @@ dependencies {
     implementation(projects.services.analytics.compose)
 
     implementation(projects.libraries.poopakBrandconfig)
+    implementation(projects.libraries.poopakAuth)
 
     if (ModulesConfig.pushProvidersConfig.includeFirebase) {
         implementation(projects.libraries.pushproviders.firebase)

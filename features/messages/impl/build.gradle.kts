@@ -35,6 +35,7 @@ dependencies {
     implementation(projects.features.poll.api)
     implementation(projects.features.roomcall.api)
     implementation(projects.features.taskmanagement.api)
+    implementation(projects.features.excel.api)
     implementation(projects.libraries.androidutils)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)

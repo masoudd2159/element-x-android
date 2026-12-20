@@ -12,6 +12,7 @@ data class BrandFeatureConfig(
     val hasServices: Boolean,
     val hasCalendar: Boolean,
     val hasTaskManagement: Boolean,
+    val hasExcel: Boolean,
     val hasSpaces: Boolean,
     val hasStartChat: Boolean,
 )

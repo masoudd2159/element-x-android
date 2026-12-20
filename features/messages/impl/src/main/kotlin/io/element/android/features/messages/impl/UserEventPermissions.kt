@@ -10,11 +10,14 @@ package io.element.android.features.messages.impl
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.MessageEventType
 import io.element.android.libraries.matrix.api.room.powerlevels.RoomPermissions
 import io.element.android.libraries.matrix.api.room.powerlevels.canOwnUserSendRoomMessage
 import io.element.android.libraries.matrix.api.room.powerlevels.permissionsAsState
+import io.element.android.libraries.matrix.api.room.powerlevels.permissionsFlow
 
 /**
  * Represents the permissions a user has in a room.
@@ -51,10 +54,17 @@ fun BaseRoom.userEventPermissionsAsState(): State<UserEventPermissions> {
 
 /** Observe permissions with no optimistic fallback while they are being resolved or unavailable. */
 @Composable
-fun BaseRoom.resolvedUserEventPermissionsAsState(): State<UserEventPermissions?> {
-    return permissionsAsState<UserEventPermissions?>(null) { perms ->
-        perms.userEventPermissions(isEncrypted = info().isEncrypted == true)
+fun BaseRoom.resolvedUserEventPermissionsAsState(invalidateBeforeLookup: Boolean = false): State<UserEventPermissions?> {
+    if (!invalidateBeforeLookup) {
+        return permissionsAsState<UserEventPermissions?>(null) { perms ->
+            perms.userEventPermissions(isEncrypted = info().isEncrypted == true)
+        }
     }
+    return remember(this) {
+        permissionsFlow<UserEventPermissions?>(null, invalidateBeforeLookup = true) { perms ->
+            perms.userEventPermissions(isEncrypted = info().isEncrypted == true)
+        }
+    }.collectAsState(null)
 }
 
 /**

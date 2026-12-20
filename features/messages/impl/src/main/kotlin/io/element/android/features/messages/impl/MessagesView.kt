@@ -107,6 +107,7 @@ import io.element.android.features.messages.impl.timeline.model.event.aTimelineI
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.selectedCount
 import io.element.android.features.messages.impl.timeline.sendfailure.SendFailureDialogView
+import io.element.android.features.messages.impl.topbars.ConversationToolbarIconButton
 import io.element.android.features.messages.impl.topbars.MessagesViewTopBar
 import io.element.android.features.messages.impl.topbars.SelectionModeTopBar
 import io.element.android.features.messages.impl.topbars.ThreadTopBar
@@ -126,7 +127,6 @@ import io.element.android.libraries.designsystem.text.toAnnotatedString
 import io.element.android.libraries.designsystem.text.toDp
 import io.element.android.libraries.designsystem.theme.components.BottomSheetDragHandle
 import io.element.android.libraries.designsystem.theme.components.Icon
-import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.utils.HideKeyboardWhenDisposed
@@ -173,6 +173,7 @@ fun MessagesView(
     modifier: Modifier = Modifier,
     forceJumpToBottomVisibility: Boolean = false,
     onTaskManagementClick: () -> Unit = {},
+    onExcelClick: () -> Unit = {},
     customReactionBottomSheet: @Composable () -> Unit,
 ) {
     val eventContentValidationState = LocalEventContentValidationState.current
@@ -314,6 +315,7 @@ fun MessagesView(
                         else -> {
                             MessagesViewTopBar(
                                 roomName = state.roomName,
+                                showExcel = state.showExcel && !state.isTombstoned && state.userEventPermissions.canSendMessage,
                                 roomAvatar = state.roomAvatar,
                                 isTombstoned = state.isTombstoned,
                                 heroes = state.heroes,
@@ -330,6 +332,8 @@ fun MessagesView(
                                         onThreadsListClick = onThreadsListClick,
                                         showTaskManagement = state.showTaskManagement && !state.isTombstoned,
                                         onTaskManagementClick = { hidingKeyboard { onTaskManagementClick() } },
+                                        showExcel = state.showExcel && !state.isTombstoned && state.userEventPermissions.canSendMessage,
+                                        onExcelClick = { hidingKeyboard { onExcelClick() } },
                                     )
                                 }
                             )
@@ -553,6 +557,8 @@ internal fun RowScope.MessagesMenuActions(
     onThreadsListClick: () -> Unit,
     showTaskManagement: Boolean,
     onTaskManagementClick: () -> Unit,
+    showExcel: Boolean = false,
+    onExcelClick: () -> Unit = {},
 ) {
     if (displayThreads) {
         Icon(
@@ -562,19 +568,31 @@ internal fun RowScope.MessagesMenuActions(
         )
         Spacer(Modifier.width(8.dp))
     }
-    if (showTaskManagement) {
-        IconButton(onClick = onTaskManagementClick) {
-            Icon(
-                resourceId = R.drawable.ic_task_management,
-                contentDescription = stringResource(R.string.a11y_open_room_task_management),
-            )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showTaskManagement) {
+            ConversationToolbarIconButton(onClick = onTaskManagementClick) {
+                Icon(
+                    resourceId = R.drawable.ic_task_management,
+                    contentDescription = stringResource(R.string.a11y_open_room_task_management),
+                )
+            }
         }
+        if (showExcel) {
+            ConversationToolbarIconButton(onClick = onExcelClick) {
+                Icon(
+                    resourceId = R.drawable.ic_excel,
+                    contentDescription = stringResource(R.string.a11y_open_excel),
+                )
+            }
+        }
+        CallMenuItem(
+            roomCallState = roomCallState,
+            onJoinCallClick = onJoinCallClick,
+        )
     }
-    CallMenuItem(
-        roomCallState = roomCallState,
-        onJoinCallClick = onJoinCallClick,
-    )
-    Spacer(Modifier.width(8.dp))
 }
 
 @Composable

@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -140,6 +141,7 @@ class MessagesNode(
         fun navigateToCurrentLiveLocation()
         fun navigateToRoomCall(roomId: RoomId, isAudioCall: Boolean)
         fun navigateToTaskManagement()
+        fun navigateToExcel(isAllowed: () -> Boolean)
         fun navigateToThread(threadRootId: ThreadId, focusedEventId: EventId?)
         fun navigateToRoomDetails()
         fun navigateToPinnedMessagesList()
@@ -277,6 +279,7 @@ class MessagesNode(
             LocalEventContentValidationState provides eventContentValidationCache,
         ) {
             val state = presenter.present()
+            val canOpenExcel = rememberUpdatedState(state.showExcel)
 
             BackHandler {
                 state.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
@@ -332,6 +335,7 @@ class MessagesNode(
                     callback.navigateToRoomCall(room.roomId, isAudioCall)
                 },
                 onTaskManagementClick = callback::navigateToTaskManagement,
+                onExcelClick = { callback.navigateToExcel { canOpenExcel.value } },
                 onViewAllPinnedMessagesClick = callback::navigateToPinnedMessagesList,
                 modifier = modifier,
                 knockRequestsBannerView = {

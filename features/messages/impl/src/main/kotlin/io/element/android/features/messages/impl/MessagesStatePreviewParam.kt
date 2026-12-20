@@ -109,6 +109,7 @@ open class MessagesStatePreviewParam : PreviewParameterProvider<MessagesState> {
                 )
             ),
             aMessagesState(showTaskManagement = true),
+            aMessagesState(showTaskManagement = true, showExcel = true),
         )
 }
 
@@ -137,6 +138,7 @@ fun aMessagesState(
     showReinvitePrompt: Boolean = false,
     roomCallState: RoomCallState = aStandByCallState(),
     showTaskManagement: Boolean = false,
+    showExcel: Boolean = false,
     pinnedMessagesBannerState: PinnedMessagesBannerState = aLoadedPinnedMessagesBannerState(),
     dmUserVerificationState: IdentityState? = null,
     roomMemberModerationState: RoomMemberModerationState = aRoomMemberModerationState(),
@@ -172,6 +174,7 @@ fun aMessagesState(
     enableTextFormatting = true,
     roomCallState = roomCallState,
     showTaskManagement = showTaskManagement,
+    showExcel = showExcel,
     appName = "Element",
     pinnedMessagesBannerState = pinnedMessagesBannerState,
     dmUserVerificationState = dmUserVerificationState,

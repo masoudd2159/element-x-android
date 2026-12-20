@@ -788,6 +788,70 @@ class MessagesViewTest : RobolectricTest() {
     }
 
     @Test
+    fun `Excel and Task Management are visible without calls and Excel opens once`() = runAndroidComposeUiTest {
+        val onExcelClicked = lambdaRecorder<Unit> {}
+        setMessagesView(
+            state = aMessagesState(showExcel = true, showTaskManagement = true, roomCallState = RoomCallState.Unavailable),
+            onExcelClicked = onExcelClicked,
+        )
+        val currentActivity = requireNotNull(activity)
+        onNodeWithContentDescription(currentActivity.getString(R.string.a11y_open_room_task_management)).assertExists()
+        onNodeWithContentDescription(currentActivity.getString(R.string.a11y_open_excel)).performClick()
+        onExcelClicked.assertions().isCalledOnce()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h640dp")
+    fun `Excel is accessible in a narrow English toolbar`() = runAndroidComposeUiTest {
+        val onExcelClicked = lambdaRecorder<Unit> {}
+        setMessagesView(
+            state = aMessagesState(showExcel = true, showTaskManagement = true, roomCallState = aStandByCallState(isDM = true)),
+            onExcelClicked = onExcelClicked,
+        )
+        onNodeWithContentDescription("Open Excel").performClick()
+        onExcelClicked.assertions().isCalledOnce()
+    }
+
+    @Test
+    @Config(qualifiers = "fa-ldrtl-w320dp-h640dp-night")
+    fun `Excel is accessible in a narrow dark Persian toolbar`() = runAndroidComposeUiTest {
+        val onExcelClicked = lambdaRecorder<Unit> {}
+        setMessagesView(
+            state = aMessagesState(showExcel = true, showTaskManagement = true, roomCallState = aStandByCallState(isDM = true)),
+            onExcelClicked = onExcelClicked,
+        )
+        onNodeWithContentDescription("نمایش اکسل").performClick()
+        onExcelClicked.assertions().isCalledOnce()
+    }
+
+    @Test
+    fun `Excel is hidden without room message permission`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(showExcel = true, userEventPermissions = aUserEventPermissions(canSendMessage = false)),
+        )
+        onNodeWithContentDescription(activity!!.getString(R.string.a11y_open_excel)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Excel is hidden in threads`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(showExcel = true, timelineState = aTimelineState(timelineMode = Timeline.Mode.Thread(A_THREAD_ID))),
+        )
+        onNodeWithContentDescription(activity!!.getString(R.string.a11y_open_excel)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Excel is hidden during message selection`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(
+                showExcel = true,
+                timelineState = aTimelineState(selectionState = SelectionState.Active(SelectionAction.Forward, persistentSetOf(AN_EVENT_ID))),
+            ),
+        )
+        onNodeWithContentDescription(activity!!.getString(R.string.a11y_open_excel)).assertDoesNotExist()
+    }
+
+    @Test
     fun `no banner shown when there is no successor room`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<MessagesEvent>(expectEvents = false)
         val state = aMessagesState(
@@ -876,6 +940,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
     onViewAllPinnedMessagesClick: () -> Unit = EnsureNeverCalled(),
     onThreadsListClicked: () -> Unit = EnsureNeverCalled(),
     onTaskManagementClicked: () -> Unit = EnsureNeverCalled(),
+    onExcelClicked: () -> Unit = EnsureNeverCalled(),
     knockRequestsBannerView: @Composable () -> Unit = {},
 ) {
     val emojiPickerRenderer = DefaultEmojiPickerRenderer()
@@ -913,6 +978,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
                 },
                 onThreadsListClick = onThreadsListClicked,
                 onTaskManagementClick = onTaskManagementClicked,
+                onExcelClick = onExcelClicked,
             )
         }
     }

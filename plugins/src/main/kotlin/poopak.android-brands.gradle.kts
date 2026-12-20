@@ -32,6 +32,7 @@ data class BrandConfig(
     val hasServices: Boolean = true,
     val hasCalendar: Boolean = true,
     val hasTaskManagement: Boolean = true,
+    val hasExcel: Boolean = true,
     val hasSpaces: Boolean = false,
     val hasStartChat: Boolean = true,
 ) {
@@ -100,6 +101,7 @@ val brands = listOf(
         webHost = "app.hoopoeim.com",
         backendHost = "hoopoeim.com",
         servicesHost = "hoopoeim.com",
+        hasExcel = false,
     ),
     BrandConfig(
         name = "apHosco",
@@ -130,6 +132,7 @@ val brands = listOf(
         webHost = "my.msc.ir",
         backendHost = "ema.msc.ir",
         servicesHost = "pserv.msc.ir",
+        hasExcel = false,
     ),
     BrandConfig(
         name = "apMyirisa",
@@ -272,6 +275,7 @@ android {
                 resValue("bool", "brand_has_services", brand.hasServices.toString())
                 resValue("bool", "brand_has_calendar", brand.hasCalendar.toString())
                 resValue("bool", "brand_has_task_management", brand.hasTaskManagement.toString())
+                resValue("bool", "brand_has_excel", brand.hasExcel.toString())
                 resValue("bool", "brand_has_spaces", brand.hasSpaces.toString())
                 resValue("bool", "brand_has_start_chat", brand.hasStartChat.toString())
             }

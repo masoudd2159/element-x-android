@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
+import poopak.android.auth.poopakCredentials
 import poopak.android.brandconfig.BrandHosts
 import retrofit2.HttpException
 import timber.log.Timber
@@ -203,15 +204,6 @@ class TaskManagementPresenter(
         return context
     }
 
-    private fun SessionData?.credentials(config: TaskManagementConfig, mode: TaskManagementMode): SessionCredentials? {
-        return this?.takeIf {
-            it.userId == client.sessionId.value &&
-                (mode !is TaskManagementMode.Room || it.deviceId == client.deviceId.value) &&
-                it.isTokenValid && it.accessToken.isNotBlank() && config.ownsHomeserver(it.homeserverUrl)
-        }?.let { SessionCredentials(it.deviceId, it.accessToken, it.loginTimestamp?.time) }
-    }
-}
-
-private data class SessionCredentials(val deviceId: String, val accessToken: String, val loginTimestamp: Long?) {
-    override fun toString() = "SessionCredentials"
+    private fun SessionData?.credentials(config: TaskManagementConfig, mode: TaskManagementMode) =
+        poopakCredentials(config.backend, client.sessionId.value, client.deviceId.value.takeIf { mode is TaskManagementMode.Room })
 }

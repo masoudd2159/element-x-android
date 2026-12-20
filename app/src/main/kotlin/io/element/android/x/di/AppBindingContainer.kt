@@ -73,6 +73,7 @@ object AppBindingContainer {
             hasServices = resources.getBoolean(R.bool.brand_has_services),
             hasCalendar = resources.getBoolean(R.bool.brand_has_calendar),
             hasTaskManagement = resources.getBoolean(R.bool.brand_has_task_management),
+            hasExcel = resources.getBoolean(R.bool.brand_has_excel),
             hasSpaces = resources.getBoolean(R.bool.brand_has_spaces),
             hasStartChat = resources.getBoolean(R.bool.brand_has_start_chat),
         )

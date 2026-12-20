@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a11y_open_room_task_management">Open room task management</string>
+    <string name="a11y_open_excel">Open Excel</string>
 </resources>

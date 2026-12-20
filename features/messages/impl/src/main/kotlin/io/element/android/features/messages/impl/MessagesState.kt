@@ -55,6 +55,7 @@ data class MessagesState(
     val enableTextFormatting: Boolean,
     val roomCallState: RoomCallState,
     val showTaskManagement: Boolean,
+    val showExcel: Boolean,
     val appName: String,
     val pinnedMessagesBannerState: PinnedMessagesBannerState,
     val dmUserVerificationState: IdentityState?,

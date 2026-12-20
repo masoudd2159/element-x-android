@@ -29,6 +29,7 @@ internal val defaultHomeBrandFeatures = BrandFeatureConfig(
     hasServices = true,
     hasCalendar = true,
     hasTaskManagement = true,
+    hasExcel = true,
     hasSpaces = false,
     hasStartChat = true,
 )

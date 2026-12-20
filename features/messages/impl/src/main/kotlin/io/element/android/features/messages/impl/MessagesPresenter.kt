@@ -87,6 +87,7 @@ import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.toThreadId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
@@ -96,6 +97,7 @@ import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.RoomMembersState
 import io.element.android.libraries.matrix.api.room.history.RoomHistoryVisibility
+import io.element.android.libraries.matrix.api.room.powerlevels.isEligibleForRoomDocument
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.SendTarget
 import io.element.android.libraries.matrix.api.timeline.item.event.EventOrTransactionId
@@ -110,8 +112,10 @@ import io.element.android.services.analytics.api.AnalyticsService
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import poopak.android.brandconfig.BrandFeatureConfig
@@ -123,6 +127,7 @@ class MessagesPresenter(
     @Assisted private val navigator: MessagesNavigator,
     private val room: JoinedRoom,
     private val brandFeatureConfig: BrandFeatureConfig,
+    private val matrixClient: MatrixClient,
     @Assisted private val composerPresenter: Presenter<MessageComposerState>,
     voiceMessageComposerPresenterFactory: DefaultVoiceMessageComposerPresenter.Factory,
     @Assisted private val timelinePresenter: Presenter<TimelineState>,
@@ -200,6 +205,18 @@ class MessagesPresenter(
 
         val resolvedUserEventPermissions by room.resolvedUserEventPermissionsAsState()
         val userEventPermissions = resolvedUserEventPermissions ?: UserEventPermissions.DEFAULT
+        var excelRoomActive by remember(room) { mutableStateOf(room.roomCoroutineScope.isActive) }
+        if (brandFeatureConfig.hasExcel) {
+            LaunchedEffect(room) {
+                room.roomCoroutineScope.coroutineContext[Job]?.join()
+                excelRoomActive = false
+            }
+        }
+        val resolvedExcelPermissions = if (brandFeatureConfig.hasExcel) {
+            room.resolvedUserEventPermissionsAsState(invalidateBeforeLookup = true).value
+        } else {
+            null
+        }
 
         val roomAvatar by remember {
             derivedStateOf { roomInfo.avatarData() }
@@ -365,6 +382,13 @@ class MessagesPresenter(
                 resolvedUserEventPermissions != null &&
                 userEventPermissions.canSendMessage &&
                 room.isEligibleForTaskManagement(roomInfo),
+            showExcel = brandFeatureConfig.hasExcel && excelRoomActive &&
+                room.sessionId == matrixClient.sessionId &&
+                roomInfo.isEncrypted != null &&
+                resolvedExcelPermissions?.canSendMessage == true &&
+                room.isEligibleForRoomDocument(roomInfo) &&
+                timelineState.timelineMode !is Timeline.Mode.Thread &&
+                !timelineState.isSelectionModeActive,
             appName = buildMeta.applicationName,
             pinnedMessagesBannerState = pinnedMessagesBannerState,
             dmUserVerificationState = dmUserVerificationState,

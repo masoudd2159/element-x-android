@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_excel_title">Excel</string>
+    <string name="screen_excel_access_error">You do not have access to Excel in this room.</string>
+    <string name="screen_excel_authentication_error">Could not sign in to Excel.</string>
+    <string name="screen_excel_network_error">Could not load Excel.</string>
+    <string name="screen_excel_unsupported">Update Android System WebView to use Excel.</string>
+    <string name="screen_excel_transfer_error">Could not transfer the Excel file.</string>
+</resources>

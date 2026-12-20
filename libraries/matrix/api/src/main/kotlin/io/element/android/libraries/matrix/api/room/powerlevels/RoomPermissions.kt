@@ -15,14 +15,18 @@ import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.MessageEventType
 import io.element.android.libraries.matrix.api.room.StateEventType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Provides information about the permissions of users in a room.
@@ -193,8 +197,8 @@ fun <T> Result<RoomPermissions>.use(default: T, block: (RoomPermissions) -> T): 
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-fun <T> BaseRoom.permissionsFlow(default: T, block: (RoomPermissions) -> T): Flow<T> {
-    return roomInfoFlow
+fun <T> BaseRoom.permissionsFlow(default: T, invalidateBeforeLookup: Boolean = false, block: (RoomPermissions) -> T): Flow<T> {
+    val updates = roomInfoFlow
         .map { info -> info.privilegedCreatorRole && sessionId in info.creators }
         .distinctUntilChanged()
         .flatMapLatest { isPrivilegedCreator ->
@@ -212,15 +216,29 @@ fun <T> BaseRoom.permissionsFlow(default: T, block: (RoomPermissions) -> T): Flo
                 combine(roomInfoKeyFlow, powerLevelsEventFlow) { _, _ -> }
             }
         }
-        .map {
-            roomPermissions().use(default, block)
-        }
-        .distinctUntilChanged()
+    return if (invalidateBeforeLookup) {
+        updates.transformLatest {
+            emit(default)
+            val resolved = try {
+                withTimeoutOrNull(30_000L) { roomPermissions().use(default, block) } ?: default
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                default
+            }
+            emit(resolved)
+        }.catch { exception ->
+            if (exception is CancellationException) throw exception
+            emit(default)
+        }.distinctUntilChanged()
+    } else {
+        updates.map { roomPermissions().use(default, block) }.distinctUntilChanged()
+    }
 }
 
 @Composable
 fun <T> BaseRoom.permissionsAsState(default: T, block: (RoomPermissions) -> T): State<T> {
     return remember(this, default, block) {
-        permissionsFlow(default, block)
+        permissionsFlow(default, block = block)
     }.collectAsState(default)
 }

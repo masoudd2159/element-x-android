@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_excel_title">اکسل</string>
+    <string name="screen_excel_access_error">شما به اکسل در این گفتگو دسترسی ندارید.</string>
+    <string name="screen_excel_authentication_error">ورود به اکسل انجام نشد.</string>
+    <string name="screen_excel_network_error">بارگیری اکسل انجام نشد.</string>
+    <string name="screen_excel_unsupported">برای استفاده از اکسل، Android System WebView را به‌روزرسانی کنید.</string>
+    <string name="screen_excel_transfer_error">انتقال فایل اکسل انجام نشد.</string>
+</resources>

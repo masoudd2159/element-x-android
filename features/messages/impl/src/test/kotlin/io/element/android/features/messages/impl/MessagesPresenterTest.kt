@@ -96,6 +96,7 @@ import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.A_TRANSACTION_ID
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.A_USER_ID_2
+import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.permalink.FakePermalinkParser
@@ -185,6 +186,34 @@ class MessagesPresenterTest {
                 )
             )
             assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isFalse()
+        }
+    }
+
+    @Test
+    fun `present - Excel is independent of Kanban and follows resolved message permission`() = runTest {
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(roomPermissions = roomPermissions()))
+        createMessagesPresenter(joinedRoom = room).testWithLifecycleOwner {
+            assertThat(consumeItemsUntilTimeout().last().showExcel).isFalse()
+        }
+        createMessagesPresenter(joinedRoom = room, hasExcel = true).testWithLifecycleOwner {
+            assertThat(awaitItem().showExcel).isFalse()
+            val state = consumeItemsUntilTimeout().last()
+            assertThat(state.showExcel).isTrue()
+            assertThat(state.showTaskManagement).isFalse()
+            room.baseRoom.givenRoomPermissions(roomPermissions(canSendMessage = false))
+            assertThat(consumeItemsUntilTimeout().last().showExcel).isFalse()
+            room.baseRoom.givenRoomPermissions(roomPermissions(canSendMessage = true))
+            assertThat(consumeItemsUntilTimeout().last().showExcel).isTrue()
+            room.givenRoomInfo(room.info().copy(isEncrypted = true))
+            assertThat(consumeItemsUntilTimeout().last().showExcel).isFalse()
+            room.baseRoom.givenRoomPermissions(roomPermissions(canSendEncryptedMessage = true))
+            assertThat(consumeItemsUntilTimeout().last().showExcel).isTrue()
+            room.givenRoomInfo(room.info().copy(isSpace = true))
+            assertThat(consumeItemsUntilTimeout().last().showExcel).isFalse()
+        }
+        room.givenRoomInfo(room.info().copy(isDm = true, isDirect = true, isSpace = false))
+        createMessagesPresenter(joinedRoom = room, hasExcel = true).testWithLifecycleOwner {
+            assertThat(consumeItemsUntilTimeout().last().showExcel).isTrue()
         }
     }
 
@@ -1740,15 +1769,18 @@ class MessagesPresenterTest {
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead(),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
         hasTaskManagement: Boolean = false,
+        hasExcel: Boolean = false,
     ): MessagesPresenter {
         return MessagesPresenter(
             navigator = navigator,
             room = joinedRoom,
+            matrixClient = FakeMatrixClient(sessionId = joinedRoom.sessionId),
             brandFeatureConfig = BrandFeatureConfig(
                 hasMessages = true,
                 hasServices = true,
                 hasCalendar = true,
                 hasTaskManagement = hasTaskManagement,
+                hasExcel = hasExcel,
                 hasSpaces = true,
                 hasStartChat = true,
             ),

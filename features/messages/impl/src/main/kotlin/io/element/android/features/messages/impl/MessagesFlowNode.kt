@@ -36,6 +36,7 @@ import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.annotations.ContributesNode
 import io.element.android.features.call.api.CallData
 import io.element.android.features.call.api.ElementCallEntryPoint
+import io.element.android.features.excel.api.canAccessExcel
 import io.element.android.features.forward.api.ForwardEntryPoint
 import io.element.android.features.knockrequests.api.list.KnockRequestsListEntryPoint
 import io.element.android.features.location.api.LocationService
@@ -132,6 +133,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
+import poopak.android.brandconfig.BrandFeatureConfig
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -160,6 +162,7 @@ class MessagesFlowNode(
     private val knockRequestsListEntryPoint: KnockRequestsListEntryPoint,
     private val coroutineDispatchers: CoroutineDispatchers,
     private val hasVulkanSupport: DeviceHasVulkanSupport,
+    private val brandFeatureConfig: BrandFeatureConfig,
 ) : BaseFlowNode<MessagesFlowNode.NavTarget>(
     backstack = BackStack(
         initialElement = plugins.filterIsInstance<MessagesEntryPoint.Params>().first().initialTarget.toNavTarget(),
@@ -222,6 +225,9 @@ class MessagesFlowNode(
         data class TaskManagement(val navigationId: String = UUID.randomUUID().toString()) : NavTarget
 
         @Parcelize
+        data class Excel(val navigationId: String = UUID.randomUUID().toString()) : NavTarget
+
+        @Parcelize
         data object PinnedMessagesList : NavTarget
 
         @Parcelize
@@ -241,12 +247,12 @@ class MessagesFlowNode(
     private val asyncIndicatorState = AsyncIndicatorState()
 
     private var displayVulkanNotSupportedError by mutableStateOf(false)
-    private var taskManagementNavigationJob: Job? = null
+    private var roomDocumentNavigationJob: Job? = null
 
     override fun onBuilt() {
         super.onBuilt()
         lifecycle.subscribe(
-            onPause = { taskManagementNavigationJob?.cancel() },
+            onPause = { roomDocumentNavigationJob?.cancel() },
             onDestroy = {
                 timelineController.close()
             }
@@ -373,16 +379,31 @@ class MessagesFlowNode(
                     }
 
                     override fun navigateToTaskManagement() {
-                        if (taskManagementNavigationJob?.isActive == true) return
+                        if (roomDocumentNavigationJob?.isActive == true) return
                         val joinedRoom = room as? JoinedRoom ?: return
                         val messagesKey = backstack.active?.key ?: return
                         if (joinedRoom.sessionId != sessionId || !joinedRoom.isEligibleForTaskManagement() ||
                             messagesKey.navTarget !is NavTarget.Messages
-                        ) return
+                        ) {
+                            return
+                        }
 
-                        taskManagementNavigationJob = lifecycleScope.launch {
+                        roomDocumentNavigationJob = lifecycleScope.launch {
                             if (joinedRoom.canAccessTaskManagement() && backstack.active?.key == messagesKey) {
                                 backstack.push(NavTarget.TaskManagement())
+                            }
+                        }
+                    }
+
+                    override fun navigateToExcel(isAllowed: () -> Boolean) {
+                        if (!brandFeatureConfig.hasExcel || !isAllowed() || roomDocumentNavigationJob?.isActive == true) return
+                        val joinedRoom = room as? JoinedRoom ?: return
+                        val messagesKey = backstack.active?.key ?: return
+                        if (joinedRoom.sessionId != sessionId || messagesKey.navTarget !is NavTarget.Messages) return
+
+                        roomDocumentNavigationJob = lifecycleScope.launch {
+                            if (joinedRoom.canAccessExcel() && isAllowed() && backstack.active?.key == messagesKey) {
+                                backstack.push(NavTarget.Excel())
                             }
                         }
                     }
@@ -570,6 +591,12 @@ class MessagesFlowNode(
                     }
                 }
                 createNode<RoomTaskManagementNode>(buildContext, listOf(callback))
+            }
+            is NavTarget.Excel -> {
+                val callback = RoomExcelNode.Callback {
+                    if (backstack.active?.key?.navTarget == navTarget) backstack.pop()
+                }
+                createNode<RoomExcelNode>(buildContext, listOf(callback))
             }
             NavTarget.PinnedMessagesList -> {
                 val callback = object : PinnedMessagesListNode.Callback {
