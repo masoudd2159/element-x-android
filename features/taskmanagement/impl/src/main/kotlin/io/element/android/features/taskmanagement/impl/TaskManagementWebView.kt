@@ -61,6 +61,7 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
     @Suppress("DEPRECATION")
     fun start(
         auth: TaskManagementAuth,
+        taskContext: TaskManagementContext,
         dark: Boolean,
         background: Int,
         lifecycle: Lifecycle,
@@ -131,6 +132,7 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
 
         // A fresh isolated profile has no TMS service token. The deployed dashboard can issue
         // its initial read requests before its JavaScript login completes, leaving those queries failed.
+        val isDashboard = taskContext == TaskManagementContext.Dashboard
         var initialDataUnauthorized = false
         var initialDocumentRecovered = false
         var initialDashboardReady = false
@@ -187,7 +189,7 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
                 Timber.w("TaskManagement: resource HTTP %d (main-frame=%s)", errorResponse.statusCode, request.isForMainFrame)
                 if (request.isForMainFrame) {
                     fail()
-                } else if (!initialDashboardReady && request.method == "GET" && errorResponse.statusCode == 401 &&
+                } else if (isDashboard && !initialDashboardReady && request.method == "GET" && errorResponse.statusCode == 401 &&
                     config.isDashboardDataRequest(request.url.toString())
                 ) {
                     initialDataUnauthorized = true
@@ -219,7 +221,7 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
                 when (message.data) {
                     "parameters" -> onParametersRequested()
                     "layout-ready" -> {
-                        if (initialDataUnauthorized && !initialDocumentRecovered) {
+                        if (isDashboard && initialDataUnauthorized && !initialDocumentRecovered) {
                             initialDocumentRecovered = true
                             Timber.d("TaskManagement: retrying startup data after frontend authentication")
                             view.reload()
@@ -233,7 +235,7 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
             }
         }
         messageListenerAdded = true
-        script = WebViewCompat.addDocumentStartJavaScript(this, bridgeScript(auth, dark), origins)
+        script = WebViewCompat.addDocumentStartJavaScript(this, bridgeScript(auth, taskContext, dark), origins)
         this.lifecycle = lifecycle
         lifecycle.addObserver(lifecycleObserver)
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onPause()
@@ -302,16 +304,9 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
 
         // The synchronous contract is implemented entirely in the trusted main document. No Java object
         // containing a secret is exposed to frames. The asynchronous native channel carries only signals.
-        private fun bridgeScript(auth: TaskManagementAuth, dark: Boolean): String {
-            val parameters = JSONObject()
-                .put("ApiAddress", auth.config.apiAddress)
-                .put("roomId", "")
-                .put("roomName", "")
-                .put("powerLevel", -1)
-                .put("dark", dark)
-                .put("dashboard", true)
-                .put("poopakJwtToken", auth.jwt)
-                .toString()
+        private fun bridgeScript(auth: TaskManagementAuth, taskContext: TaskManagementContext, dark: Boolean): String {
+            val parameters = taskManagementParameters(auth, taskContext, dark)
+            val isDashboard = taskContext == TaskManagementContext.Dashboard
             return """
                 (() => {
                     if (window !== window.top || location.origin !== ${JSONObject.quote(auth.config.webOrigin)} ||
@@ -322,15 +317,17 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
                     const waitForLayout = () => {
                         if (layoutTimer !== null) return;
                         layoutTimer = setInterval(() => {
-                            const root = document.getElementById("root");
+                            const dashboard = ${isDashboard};
+                            const root = document.getElementById("root") || (!dashboard ? document.body : null);
                             const content = root?.firstElementChild;
-                            const control = root?.querySelector("button, table, [role=button]");
-                            // The deployed frontend stores its own service token after PoopakLogin.
-                            // Report only readiness; never transfer the storage value to native code.
-                            const serviceSessionReady = Boolean(localStorage.getItem("poopakBoardToken"));
-                            if (serviceSessionReady && root?.getBoundingClientRect().height > 0 &&
-                                content?.getBoundingClientRect().height > 0 &&
-                                control?.getBoundingClientRect().height > 0) {
+                            const layoutReady = root?.getBoundingClientRect().height > 0 &&
+                                content?.getBoundingClientRect().height > 0;
+                            // Room boards can have a different layout and authentication sequence.
+                            // Leave the verified service-token and control checks specific to the dashboard.
+                            const dashboardReady = !dashboard ||
+                                (Boolean(localStorage.getItem("poopakBoardToken")) &&
+                                 root?.querySelector("button, table, [role=button]")?.getBoundingClientRect().height > 0);
+                            if (layoutReady && dashboardReady) {
                                 clearInterval(layoutTimer);
                                 $MESSAGE_BRIDGE.postMessage("layout-ready");
                             }
@@ -349,4 +346,18 @@ internal class TaskManagementWebView(context: Context) : WebView(context) {
             """.trimIndent()
         }
     }
+}
+
+/** Shared synchronous bridge payload. Room power levels retain the SDK's numeric value. */
+internal fun taskManagementParameters(auth: TaskManagementAuth, taskContext: TaskManagementContext, dark: Boolean): String {
+    val room = taskContext as? TaskManagementContext.Room
+    return JSONObject()
+        .put("ApiAddress", auth.config.apiAddress)
+        .put("roomId", room?.id?.value.orEmpty())
+        .put("roomName", room?.name.orEmpty())
+        .put("powerLevel", room?.powerLevel ?: -1L)
+        .put("dark", dark)
+        .put("dashboard", taskContext == TaskManagementContext.Dashboard)
+        .put("poopakJwtToken", auth.jwt)
+        .toString()
 }

@@ -12,3 +12,8 @@ plugins {
 android {
     namespace = "io.element.android.features.taskmanagement.api"
 }
+
+dependencies {
+    api(projects.libraries.matrix.api)
+    implementation(libs.coroutines.core)
+}

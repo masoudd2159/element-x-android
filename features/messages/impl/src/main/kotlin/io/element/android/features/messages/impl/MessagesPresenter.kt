@@ -69,6 +69,7 @@ import io.element.android.features.messages.impl.voicemessages.composer.DefaultV
 import io.element.android.features.roomcall.api.RoomCallState
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationEvent
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationState
+import io.element.android.features.taskmanagement.api.isEligibleForTaskManagement
 import io.element.android.libraries.androidutils.clipboard.ClipboardHelper
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.architecture.AsyncData
@@ -113,6 +114,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import poopak.android.brandconfig.BrandFeatureConfig
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -120,6 +122,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MessagesPresenter(
     @Assisted private val navigator: MessagesNavigator,
     private val room: JoinedRoom,
+    private val brandFeatureConfig: BrandFeatureConfig,
     @Assisted private val composerPresenter: Presenter<MessageComposerState>,
     voiceMessageComposerPresenterFactory: DefaultVoiceMessageComposerPresenter.Factory,
     @Assisted private val timelinePresenter: Presenter<TimelineState>,
@@ -195,7 +198,8 @@ class MessagesPresenter(
         val canOpenThreadList by featureFlagService.isFeatureEnabledFlow(FeatureFlags.Threads).collectAsState(initial = false)
         val isCurrentlySharingLiveLocationInRoom by remember { liveLocationShareManager.isCurrentlySharing(room.roomId) }.collectAsState()
 
-        val userEventPermissions by room.userEventPermissionsAsState()
+        val resolvedUserEventPermissions by room.resolvedUserEventPermissionsAsState()
+        val userEventPermissions = resolvedUserEventPermissions ?: UserEventPermissions.DEFAULT
 
         val roomAvatar by remember {
             derivedStateOf { roomInfo.avatarData() }
@@ -357,6 +361,10 @@ class MessagesPresenter(
             showReinvitePrompt = showReinvitePrompt,
             enableTextFormatting = MessageComposerConfig.ENABLE_RICH_TEXT_EDITING,
             roomCallState = roomCallState,
+            showTaskManagement = brandFeatureConfig.hasTaskManagement &&
+                resolvedUserEventPermissions != null &&
+                userEventPermissions.canSendMessage &&
+                room.isEligibleForTaskManagement(roomInfo),
             appName = buildMeta.applicationName,
             pinnedMessagesBannerState = pinnedMessagesBannerState,
             dmUserVerificationState = dmUserVerificationState,

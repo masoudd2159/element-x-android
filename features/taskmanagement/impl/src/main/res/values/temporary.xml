@@ -3,4 +3,6 @@
     <string name="screen_task_management_authentication_error">Could not sign in to Task Management.</string>
     <string name="screen_task_management_web_error">Could not load Task Management.</string>
     <string name="screen_task_management_webview_unsupported">Update Android System WebView to use Task Management.</string>
+    <string name="screen_task_management_room_title">Task Management</string>
+    <string name="screen_task_management_room_error">Could not resolve the room or your permissions.</string>
 </resources>

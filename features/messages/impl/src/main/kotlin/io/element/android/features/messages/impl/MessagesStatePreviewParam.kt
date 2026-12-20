@@ -108,6 +108,7 @@ open class MessagesStatePreviewParam : PreviewParameterProvider<MessagesState> {
                     timelineFontScale = MessageTextSize.scaleOf(MessageTextSize.MAX),
                 )
             ),
+            aMessagesState(showTaskManagement = true),
         )
 }
 
@@ -135,6 +136,7 @@ fun aMessagesState(
     reactionSummaryState: ReactionSummaryState = aReactionSummaryState(),
     showReinvitePrompt: Boolean = false,
     roomCallState: RoomCallState = aStandByCallState(),
+    showTaskManagement: Boolean = false,
     pinnedMessagesBannerState: PinnedMessagesBannerState = aLoadedPinnedMessagesBannerState(),
     dmUserVerificationState: IdentityState? = null,
     roomMemberModerationState: RoomMemberModerationState = aRoomMemberModerationState(),
@@ -169,6 +171,7 @@ fun aMessagesState(
     showReinvitePrompt = showReinvitePrompt,
     enableTextFormatting = true,
     roomCallState = roomCallState,
+    showTaskManagement = showTaskManagement,
     appName = "Element",
     pinnedMessagesBannerState = pinnedMessagesBannerState,
     dmUserVerificationState = dmUserVerificationState,

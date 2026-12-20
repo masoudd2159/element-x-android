@@ -61,17 +61,20 @@ import io.element.android.features.messages.impl.timeline.components.receipt.bot
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.sendfailure.SendFailureDialogState
+import io.element.android.features.roomcall.api.RoomCallState
 import io.element.android.features.roomcall.api.aStandByCallState
 import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerRenderer
 import io.element.android.libraries.emoji.impl.picker.anEmojiPickerState
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.tombstone.SuccessorRoom
+import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.event.LocalEventSendState
 import io.element.android.libraries.matrix.api.timeline.item.event.getAvatarUrl
 import io.element.android.libraries.matrix.api.timeline.item.event.getDisplayName
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
+import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.testtags.TestTags
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.EnsureCalledOnceWithTwoParamsAndResult
@@ -741,6 +744,50 @@ class MessagesViewTest : RobolectricTest() {
     }
 
     @Test
+    fun `task management can be opened even when calls are unavailable`() = runAndroidComposeUiTest {
+        val onTaskManagementClicked = lambdaRecorder<Unit> {}
+        setMessagesView(
+            state = aMessagesState(showTaskManagement = true, roomCallState = RoomCallState.Unavailable),
+            onTaskManagementClicked = onTaskManagementClicked,
+        )
+        onNodeWithContentDescription(activity!!.getString(R.string.a11y_open_room_task_management)).performClick()
+        onTaskManagementClicked.assertions().isCalledOnce()
+    }
+
+    @Test
+    fun `task management is absent in a read-only room`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(
+                showTaskManagement = false,
+                userEventPermissions = aUserEventPermissions(canSendMessage = false),
+            ),
+        )
+        onNodeWithContentDescription(activity!!.getString(R.string.a11y_open_room_task_management)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `task management is hidden in threads`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(
+                showTaskManagement = true,
+                timelineState = aTimelineState(timelineMode = Timeline.Mode.Thread(A_THREAD_ID)),
+            ),
+        )
+        onNodeWithContentDescription(activity!!.getString(R.string.a11y_open_room_task_management)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `task management is hidden in selection mode`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(
+                showTaskManagement = true,
+                timelineState = aTimelineState(selectionState = SelectionState.Active(SelectionAction.Forward, persistentSetOf(AN_EVENT_ID))),
+            ),
+        )
+        onNodeWithContentDescription(activity!!.getString(R.string.a11y_open_room_task_management)).assertDoesNotExist()
+    }
+
+    @Test
     fun `no banner shown when there is no successor room`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<MessagesEvent>(expectEvents = false)
         val state = aMessagesState(
@@ -828,6 +875,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
     onJoinCallClick: (Boolean) -> Unit = EnsureNeverCalledWithParam(),
     onViewAllPinnedMessagesClick: () -> Unit = EnsureNeverCalled(),
     onThreadsListClicked: () -> Unit = EnsureNeverCalled(),
+    onTaskManagementClicked: () -> Unit = EnsureNeverCalled(),
     knockRequestsBannerView: @Composable () -> Unit = {},
 ) {
     val emojiPickerRenderer = DefaultEmojiPickerRenderer()
@@ -864,6 +912,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
                     )
                 },
                 onThreadsListClick = onThreadsListClicked,
+                onTaskManagementClick = onTaskManagementClicked,
             )
         }
     }

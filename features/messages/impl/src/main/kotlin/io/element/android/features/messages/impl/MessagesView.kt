@@ -126,6 +126,7 @@ import io.element.android.libraries.designsystem.text.toAnnotatedString
 import io.element.android.libraries.designsystem.text.toDp
 import io.element.android.libraries.designsystem.theme.components.BottomSheetDragHandle
 import io.element.android.libraries.designsystem.theme.components.Icon
+import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.utils.HideKeyboardWhenDisposed
@@ -171,6 +172,7 @@ fun MessagesView(
     composerEmojiPicker: @Composable (height: Dp) -> Unit,
     modifier: Modifier = Modifier,
     forceJumpToBottomVisibility: Boolean = false,
+    onTaskManagementClick: () -> Unit = {},
     customReactionBottomSheet: @Composable () -> Unit,
 ) {
     val eventContentValidationState = LocalEventContentValidationState.current
@@ -325,7 +327,9 @@ fun MessagesView(
                                         displayThreads = state.timelineState.timelineMode !is Timeline.Mode.Thread && state.threads.hasThreads,
                                         roomCallState = state.roomCallState,
                                         onJoinCallClick = onJoinCallClick,
-                                        onThreadsListClick = onThreadsListClick
+                                        onThreadsListClick = onThreadsListClick,
+                                        showTaskManagement = state.showTaskManagement && !state.isTombstoned,
+                                        onTaskManagementClick = { hidingKeyboard { onTaskManagementClick() } },
                                     )
                                 }
                             )
@@ -547,6 +551,8 @@ internal fun RowScope.MessagesMenuActions(
     roomCallState: RoomCallState,
     onJoinCallClick: (isAudioCall: Boolean) -> Unit,
     onThreadsListClick: () -> Unit,
+    showTaskManagement: Boolean,
+    onTaskManagementClick: () -> Unit,
 ) {
     if (displayThreads) {
         Icon(
@@ -555,6 +561,14 @@ internal fun RowScope.MessagesMenuActions(
             contentDescription = stringResource(CommonStrings.common_threads),
         )
         Spacer(Modifier.width(8.dp))
+    }
+    if (showTaskManagement) {
+        IconButton(onClick = onTaskManagementClick) {
+            Icon(
+                resourceId = R.drawable.ic_task_management,
+                contentDescription = stringResource(R.string.a11y_open_room_task_management),
+            )
+        }
     }
     CallMenuItem(
         roomCallState = roomCallState,

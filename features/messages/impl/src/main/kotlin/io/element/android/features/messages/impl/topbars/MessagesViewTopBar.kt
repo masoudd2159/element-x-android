@@ -194,6 +194,7 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
         sharedHistoryIcon: SharedHistoryIcon = SharedHistoryIcon.NONE,
         dmUserStatus: DisplayedStatus? = null,
         displayThreads: Boolean = false,
+        showTaskManagement: Boolean = false,
     ) = MessagesViewTopBar(
         roomName = roomName,
         roomAvatar = roomAvatar,
@@ -210,6 +211,8 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
                 displayThreads = displayThreads,
                 onJoinCallClick = {},
                 onThreadsListClick = {},
+                showTaskManagement = showTaskManagement,
+                onTaskManagementClick = {},
             )
         }
     )
@@ -262,5 +265,13 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
             dmUserIdentityState = IdentityState.Verified,
             dmUserStatus = DisplayedStatus.InCall(0L)
         )
+        HorizontalDivider()
+        AMessagesViewTopBar(
+            roomCallState = aStandByCallState(),
+            displayThreads = true,
+            showTaskManagement = true,
+        )
+        HorizontalDivider()
+        AMessagesViewTopBar(showTaskManagement = true)
     }
 }

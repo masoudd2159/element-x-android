@@ -9,9 +9,11 @@ package io.element.android.features.taskmanagement.impl
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
+import io.element.android.features.taskmanagement.api.TaskManagementMode
 import io.element.android.features.taskmanagement.api.TaskManagementRenderer
 import io.element.android.libraries.di.SessionScope
 import timber.log.Timber
@@ -20,8 +22,16 @@ import timber.log.Timber
 @ContributesBinding(SessionScope::class)
 class DefaultTaskManagementRenderer(private val presenter: TaskManagementPresenter) : TaskManagementRenderer {
     @Composable
-    override fun Render(onClose: () -> Unit, modifier: Modifier) {
-        LaunchedEffect(Unit) { Timber.d("TaskManagement: tab selected") }
-        TaskManagementView(presenter.present(), onClose, modifier)
+    override fun Render(mode: TaskManagementMode, onClose: () -> Unit, modifier: Modifier) {
+        key(mode) {
+            LaunchedEffect(Unit) {
+                Timber.d(if (mode == TaskManagementMode.Dashboard) "TaskManagement: tab selected" else "TaskManagement: room board opened")
+            }
+            val state = presenter.present(mode)
+            when (mode) {
+                TaskManagementMode.Dashboard -> TaskManagementView(state, onClose, modifier)
+                is TaskManagementMode.Room -> RoomTaskManagementView(state, onClose, modifier)
+            }
+        }
     }
 }

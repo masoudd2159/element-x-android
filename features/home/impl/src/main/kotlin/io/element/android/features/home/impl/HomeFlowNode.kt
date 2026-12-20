@@ -44,6 +44,7 @@ import io.element.android.features.leaveroom.api.LeaveRoomRenderer
 import io.element.android.features.reportroom.api.ReportRoomEntryPoint
 import io.element.android.features.rolesandpermissions.api.ChangeRoomMemberRolesEntryPoint
 import io.element.android.features.rolesandpermissions.api.ChangeRoomMemberRolesListType
+import io.element.android.features.taskmanagement.api.TaskManagementMode
 import io.element.android.features.taskmanagement.api.TaskManagementRenderer
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.architecture.BackstackView
@@ -244,7 +245,7 @@ class HomeFlowNode(
                 onDeclineInviteAndBlockUser = ::navigateToDeclineInviteAndBlockUser,
                 modifier = modifier,
                 taskManagementContent = { contentModifier, onClose ->
-                    taskManagementRenderer.value.Render(onClose, contentModifier)
+                    taskManagementRenderer.value.Render(TaskManagementMode.Dashboard, onClose, contentModifier)
                 },
                 acceptDeclineInviteView = {
                     state.roomListState?.let { roomListState ->

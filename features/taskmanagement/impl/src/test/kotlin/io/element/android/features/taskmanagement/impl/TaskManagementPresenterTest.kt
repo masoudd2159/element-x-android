@@ -8,8 +8,19 @@
 package io.element.android.features.taskmanagement.impl
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.taskmanagement.api.TaskManagementMode
+import io.element.android.features.taskmanagement.api.canAccessTaskManagement
+import io.element.android.libraries.architecture.AsyncData
+import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.matrix.api.room.CurrentUserMembership
+import io.element.android.libraries.matrix.api.room.MessageEventType
 import io.element.android.libraries.matrix.test.FakeMatrixClient
+import io.element.android.libraries.matrix.test.room.FakeBaseRoom
+import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
+import io.element.android.libraries.matrix.test.room.aRoomInfo
+import io.element.android.libraries.matrix.test.room.aRoomMember
+import io.element.android.libraries.matrix.test.room.powerlevels.FakeRoomPermissions
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.libraries.sessionstorage.test.InMemorySessionStore
 import io.element.android.libraries.sessionstorage.test.aSessionData
@@ -37,6 +48,178 @@ class TaskManagementPresenterTest {
     private val session = aSessionData(sessionId = client.sessionId.value, isTokenValid = true)
         .copy(homeserverUrl = "https://matrix.example.test")
     private val repository = mockk<TaskManagementRepository>()
+
+    @Test
+    fun `room mode resolves and updates the current member before dropping the context when the room is left`() = runTest {
+        val currentSession = session.copy(deviceId = client.deviceId.value)
+        val store = InMemorySessionStore(listOf(currentSession))
+        val auth = TaskManagementAuth(config, "fake-jwt", null)
+        coEvery { repository.authenticate(any(), currentSession.accessToken) } returns auth
+        var powerLevel = 37L
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                sessionId = client.sessionId,
+                initialRoomInfo = aRoomInfo(name = "Project board"),
+                roomPermissions = FakeRoomPermissions(canSendMessage = { true }),
+                getUpdatedMemberResult = { userId ->
+                    assertThat(userId).isEqualTo(client.sessionId)
+                    Result.success(aRoomMember(userId = userId, powerLevel = powerLevel))
+                },
+            )
+        )
+        val presenter = TaskManagementPresenter(client, store, repository, hosts)
+        Presenter { presenter.present(TaskManagementMode.Room(room)) }.test {
+            var state = awaitItem()
+            while (state.context !is AsyncData.Success || state.authentication !is AuthenticationState.Authenticated) {
+                state = awaitItem()
+            }
+            assertThat(state.context).isEqualTo(AsyncData.Success(TaskManagementContext.Room(room.roomId, "Project board", 37L)))
+
+            powerLevel = 12L
+            room.baseRoom.givenRoomPermissions(FakeRoomPermissions(canSendMessage = { true }))
+            val updatedContext = AsyncData.Success(TaskManagementContext.Room(room.roomId, "Project board", 12L))
+            var updated = awaitItem().context
+            while (updated != updatedContext) updated = awaitItem().context
+
+            room.givenRoomInfo(room.info().copy(currentUserMembership = CurrentUserMembership.LEFT))
+            var context = awaitItem().context
+            while (context !is AsyncData.Failure) context = awaitItem().context
+            assertThat(context.dataOrNull()).isNull()
+        }
+    }
+
+    @Test
+    fun `navigation permission gate checks the current message event type and power levels`() = runTest {
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                initialRoomInfo = aRoomInfo(isEncrypted = false),
+                roomPermissions = FakeRoomPermissions(canSendMessage = { it == MessageEventType.RoomEncrypted }),
+            )
+        )
+        assertThat(room.canAccessTaskManagement()).isFalse()
+
+        room.givenRoomInfo(room.info().copy(isEncrypted = true))
+        assertThat(room.canAccessTaskManagement()).isTrue()
+
+        room.baseRoom.givenRoomPermissions(FakeRoomPermissions())
+        assertThat(room.canAccessTaskManagement()).isFalse()
+    }
+
+    @Test
+    fun `room mode denies a restored read-only destination before loading member context`() = runTest {
+        val currentSession = session.copy(deviceId = client.deviceId.value)
+        val store = InMemorySessionStore(listOf(currentSession))
+        coEvery { repository.authenticate(any(), currentSession.accessToken) } returns TaskManagementAuth(config, "fake-jwt", null)
+        var memberLookups = 0
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                sessionId = client.sessionId,
+                roomPermissions = FakeRoomPermissions(),
+                getUpdatedMemberResult = {
+                    memberLookups++
+                    Result.success(aRoomMember(userId = it))
+                },
+            )
+        )
+        val presenter = TaskManagementPresenter(client, store, repository, hosts)
+        Presenter { presenter.present(TaskManagementMode.Room(room)) }.test {
+            var context = awaitItem().context
+            while (context !is AsyncData.Failure) context = awaitItem().context
+            assertThat(context.dataOrNull()).isNull()
+            assertThat(memberLookups).isEqualTo(0)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `an active room loses its document context when message permission is revoked`() = runTest {
+        val currentSession = session.copy(deviceId = client.deviceId.value)
+        val store = InMemorySessionStore(listOf(currentSession))
+        coEvery { repository.authenticate(any(), currentSession.accessToken) } returns TaskManagementAuth(config, "fake-jwt", null)
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                sessionId = client.sessionId,
+                initialRoomInfo = aRoomInfo(isEncrypted = false),
+                roomPermissions = FakeRoomPermissions(canSendMessage = { it == MessageEventType.RoomMessage }),
+                getUpdatedMemberResult = { Result.success(aRoomMember(userId = it, powerLevel = 37L)) },
+            )
+        )
+        val presenter = TaskManagementPresenter(client, store, repository, hosts)
+        Presenter { presenter.present(TaskManagementMode.Room(room)) }.test {
+            var state = awaitItem()
+            while (state.context !is AsyncData.Success || state.authentication !is AuthenticationState.Authenticated) state = awaitItem()
+
+            // A message event power-level change may leave RoomInfo unchanged.
+            room.baseRoom.givenRoomPermissions(FakeRoomPermissions())
+            var context = awaitItem().context
+            while (context !is AsyncData.Failure) context = awaitItem().context
+            assertThat(context.dataOrNull()).isNull()
+
+            room.baseRoom.givenRoomPermissions(FakeRoomPermissions(canSendMessage = { it == MessageEventType.RoomMessage }))
+            context = awaitItem().context
+            while (context !is AsyncData.Success) context = awaitItem().context
+
+            // Encryption changes which event type the homeserver authorizes.
+            room.givenRoomInfo(room.info().copy(isEncrypted = true))
+            context = awaitItem().context
+            while (context !is AsyncData.Failure) context = awaitItem().context
+            assertThat(context.dataOrNull()).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `room mode fails closed when the current member cannot be resolved`() = runTest {
+        val currentSession = session.copy(deviceId = client.deviceId.value)
+        val store = InMemorySessionStore(listOf(currentSession))
+        coEvery { repository.authenticate(any(), currentSession.accessToken) } returns TaskManagementAuth(config, "fake-jwt", null)
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                sessionId = client.sessionId,
+                roomPermissions = FakeRoomPermissions(canSendMessage = { true }),
+                getUpdatedMemberResult = { Result.failure(IllegalStateException("Member unavailable")) },
+            )
+        )
+        val presenter = TaskManagementPresenter(client, store, repository, hosts)
+        Presenter { presenter.present(TaskManagementMode.Room(room)) }.test {
+            var context = awaitItem().context
+            while (context !is AsyncData.Failure) context = awaitItem().context
+            assertThat(context.dataOrNull()).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a room from another session cannot request a JWT`() = runTest {
+        val store = InMemorySessionStore(listOf(session.copy(deviceId = client.deviceId.value)))
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(sessionId = SessionId("@other:matrix.example.test")))
+        val presenter = TaskManagementPresenter(client, store, repository, hosts)
+        Presenter { presenter.present(TaskManagementMode.Room(room)) }.test {
+            var state = awaitItem()
+            while (state.authentication != AuthenticationState.Error) state = awaitItem()
+            assertThat(state.context).isInstanceOf(AsyncData.Failure::class.java)
+            coVerify(exactly = 0) { repository.authenticate(any(), any()) }
+        }
+    }
+
+    @Test
+    fun `a room cannot authenticate with another device session of the same account`() = runTest {
+        val store = InMemorySessionStore(listOf(session.copy(deviceId = "another-device")))
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                sessionId = client.sessionId,
+                roomPermissions = FakeRoomPermissions(canSendMessage = { true }),
+                getUpdatedMemberResult = { Result.success(aRoomMember(userId = it)) },
+            )
+        )
+        val presenter = TaskManagementPresenter(client, store, repository, hosts)
+        Presenter { presenter.present(TaskManagementMode.Room(room)) }.test {
+            var state = awaitItem()
+            while (state.authentication != AuthenticationState.Error) state = awaitItem()
+            coVerify(exactly = 0) { repository.authenticate(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun `logout removes the active authentication context`() = runTest {

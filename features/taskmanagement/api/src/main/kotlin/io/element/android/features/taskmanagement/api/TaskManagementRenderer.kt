@@ -12,5 +12,5 @@ import androidx.compose.ui.Modifier
 
 fun interface TaskManagementRenderer {
     @Composable
-    fun Render(onClose: () -> Unit, modifier: Modifier)
+    fun Render(mode: TaskManagementMode, onClose: () -> Unit, modifier: Modifier)
 }

@@ -27,6 +27,7 @@ import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.plugin.Plugin
 import com.bumble.appyx.navmodel.backstack.BackStack
+import com.bumble.appyx.navmodel.backstack.active
 import com.bumble.appyx.navmodel.backstack.operation.pop
 import com.bumble.appyx.navmodel.backstack.operation.push
 import dev.zacsweers.metro.Assisted
@@ -77,6 +78,8 @@ import io.element.android.features.messages.impl.timeline.model.event.blurHash
 import io.element.android.features.messages.impl.timeline.model.event.duration
 import io.element.android.features.poll.api.create.CreatePollEntryPoint
 import io.element.android.features.poll.api.create.CreatePollMode
+import io.element.android.features.taskmanagement.api.canAccessTaskManagement
+import io.element.android.features.taskmanagement.api.isEligibleForTaskManagement
 import io.element.android.libraries.androidutils.system.DeviceHasVulkanSupport
 import io.element.android.libraries.architecture.BackstackView
 import io.element.android.libraries.architecture.BaseFlowNode
@@ -103,6 +106,7 @@ import io.element.android.libraries.matrix.api.core.toRoomIdOrAlias
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.room.BaseRoom
+import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.activeRoomMembers
 import io.element.android.libraries.matrix.api.room.alias.matches
 import io.element.android.libraries.matrix.api.roomlist.RoomListService
@@ -121,11 +125,14 @@ import io.element.android.libraries.textcomposer.mentions.MentionSpanUpdater
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analyticsproviders.api.trackers.captureInteraction
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 @ContributesNode(RoomScope::class)
@@ -212,6 +219,9 @@ class MessagesFlowNode(
         data class EditPoll(val timelineMode: Timeline.Mode, val eventId: EventId) : NavTarget
 
         @Parcelize
+        data class TaskManagement(val navigationId: String = UUID.randomUUID().toString()) : NavTarget
+
+        @Parcelize
         data object PinnedMessagesList : NavTarget
 
         @Parcelize
@@ -231,10 +241,12 @@ class MessagesFlowNode(
     private val asyncIndicatorState = AsyncIndicatorState()
 
     private var displayVulkanNotSupportedError by mutableStateOf(false)
+    private var taskManagementNavigationJob: Job? = null
 
     override fun onBuilt() {
         super.onBuilt()
         lifecycle.subscribe(
+            onPause = { taskManagementNavigationJob?.cancel() },
             onDestroy = {
                 timelineController.close()
             }
@@ -358,6 +370,21 @@ class MessagesFlowNode(
                         )
                         analyticsService.captureInteraction(Interaction.Name.MobileRoomCallButton)
                         elementCallEntryPoint.startCall(callData)
+                    }
+
+                    override fun navigateToTaskManagement() {
+                        if (taskManagementNavigationJob?.isActive == true) return
+                        val joinedRoom = room as? JoinedRoom ?: return
+                        val messagesKey = backstack.active?.key ?: return
+                        if (joinedRoom.sessionId != sessionId || !joinedRoom.isEligibleForTaskManagement() ||
+                            messagesKey.navTarget !is NavTarget.Messages
+                        ) return
+
+                        taskManagementNavigationJob = lifecycleScope.launch {
+                            if (joinedRoom.canAccessTaskManagement() && backstack.active?.key == messagesKey) {
+                                backstack.push(NavTarget.TaskManagement())
+                            }
+                        }
                     }
 
                     override fun navigateToPinnedMessagesList() {
@@ -535,6 +562,14 @@ class MessagesFlowNode(
                         mode = CreatePollMode.EditPoll(eventId = navTarget.eventId)
                     ),
                 )
+            }
+            is NavTarget.TaskManagement -> {
+                val callback = RoomTaskManagementNode.Callback {
+                    if (backstack.active?.key?.navTarget == navTarget) {
+                        backstack.pop()
+                    }
+                }
+                createNode<RoomTaskManagementNode>(buildContext, listOf(callback))
             }
             NavTarget.PinnedMessagesList -> {
                 val callback = object : PinnedMessagesListNode.Callback {

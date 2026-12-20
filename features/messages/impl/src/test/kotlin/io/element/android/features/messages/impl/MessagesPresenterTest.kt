@@ -71,6 +71,7 @@ import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.permalink.ShareableLinkBuilder
 import io.element.android.libraries.matrix.api.room.BaseRoom
+import io.element.android.libraries.matrix.api.room.CurrentUserMembership
 import io.element.android.libraries.matrix.api.room.MessageEventType
 import io.element.android.libraries.matrix.api.room.RoomMembersState
 import io.element.android.libraries.matrix.api.room.RoomMembershipState
@@ -135,6 +136,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import poopak.android.brandconfig.BrandFeatureConfig
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -157,6 +159,32 @@ class MessagesPresenterTest {
             assertThat(initialState.inviteProgress).isEqualTo(AsyncData.Uninitialized)
             assertThat(initialState.showReinvitePrompt).isFalse()
             assertThat(initialState.showLiveLocationShareBanner).isFalse()
+        }
+    }
+
+    @Test
+    fun `present - room task management requires the brand feature and an eligible joined room`() = runTest {
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(roomPermissions = roomPermissions()))
+        createMessagesPresenter(joinedRoom = room).testWithLifecycleOwner {
+            assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isFalse()
+        }
+        createMessagesPresenter(joinedRoom = room, hasTaskManagement = true).testWithLifecycleOwner {
+            assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isTrue()
+        }
+        room.givenRoomInfo(room.info().copy(isDm = true, isDirect = true))
+        createMessagesPresenter(joinedRoom = room, hasTaskManagement = true).testWithLifecycleOwner {
+            assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isTrue()
+
+            room.givenRoomInfo(room.info().copy(currentUserMembership = CurrentUserMembership.LEFT))
+            assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isFalse()
+
+            room.givenRoomInfo(
+                room.info().copy(
+                    currentUserMembership = CurrentUserMembership.JOINED,
+                    successorRoom = SuccessorRoom(RoomId("!next:server.org"), null),
+                )
+            )
+            assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isFalse()
         }
     }
 
@@ -916,11 +944,16 @@ class MessagesPresenterTest {
             ),
             typingNoticeResult = { Result.success(Unit) },
         )
-        val presenter = createMessagesPresenter(joinedRoom = room)
+        val presenter = createMessagesPresenter(joinedRoom = room, hasTaskManagement = true)
         presenter.testWithLifecycleOwner {
-            // Default value
-            assertThat(awaitItem().userEventPermissions.canSendMessage).isTrue()
-            assertThat(awaitItem().userEventPermissions.canSendMessage).isFalse()
+            // The composer retains its optimistic default, while Task Management waits for confirmation.
+            val initial = awaitItem()
+            assertThat(initial.userEventPermissions.canSendMessage).isTrue()
+            assertThat(initial.showTaskManagement).isFalse()
+
+            val resolved = awaitItem()
+            assertThat(resolved.userEventPermissions.canSendMessage).isFalse()
+            assertThat(resolved.showTaskManagement).isFalse()
         }
     }
 
@@ -933,13 +966,21 @@ class MessagesPresenterTest {
             baseRoom = baseRoom,
             typingNoticeResult = { Result.success(Unit) },
         )
-        val presenter = createMessagesPresenter(joinedRoom = room)
+        val presenter = createMessagesPresenter(joinedRoom = room, hasTaskManagement = true)
         presenter.testWithLifecycleOwner {
-            assertThat(consumeItemsUntilTimeout().last().userEventPermissions.canSendMessage).isTrue()
+            val initial = consumeItemsUntilTimeout().last()
+            assertThat(initial.userEventPermissions.canSendMessage).isTrue()
+            assertThat(initial.showTaskManagement).isTrue()
+
             baseRoom.givenRoomPermissions(roomPermissions(canSendMessage = false))
-            assertThat(consumeItemsUntilTimeout().last().userEventPermissions.canSendMessage).isFalse()
+            val readOnly = consumeItemsUntilTimeout().last()
+            assertThat(readOnly.userEventPermissions.canSendMessage).isFalse()
+            assertThat(readOnly.showTaskManagement).isFalse()
+
             baseRoom.givenRoomPermissions(roomPermissions(canSendMessage = true))
-            assertThat(consumeItemsUntilTimeout().last().userEventPermissions.canSendMessage).isTrue()
+            val granted = consumeItemsUntilTimeout().last()
+            assertThat(granted.userEventPermissions.canSendMessage).isTrue()
+            assertThat(granted.showTaskManagement).isTrue()
         }
     }
 
@@ -998,11 +1039,16 @@ class MessagesPresenterTest {
             baseRoom = baseRoom,
             typingNoticeResult = { Result.success(Unit) },
         )
-        val presenter = createMessagesPresenter(joinedRoom = room)
+        val presenter = createMessagesPresenter(joinedRoom = room, hasTaskManagement = true)
         presenter.testWithLifecycleOwner {
-            assertThat(consumeItemsUntilTimeout().last().userEventPermissions.canSendMessage).isFalse()
+            val unencrypted = consumeItemsUntilTimeout().last()
+            assertThat(unencrypted.userEventPermissions.canSendMessage).isFalse()
+            assertThat(unencrypted.showTaskManagement).isFalse()
+
             baseRoom.givenRoomInfo(aRoomInfo(isEncrypted = true))
-            assertThat(consumeItemsUntilTimeout().last().userEventPermissions.canSendMessage).isTrue()
+            val encrypted = consumeItemsUntilTimeout().last()
+            assertThat(encrypted.userEventPermissions.canSendMessage).isTrue()
+            assertThat(encrypted.showTaskManagement).isTrue()
         }
     }
 
@@ -1693,10 +1739,19 @@ class MessagesPresenterTest {
         addRecentEmoji: AddRecentEmoji = AddRecentEmoji { _ -> lambdaError() },
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead(),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
+        hasTaskManagement: Boolean = false,
     ): MessagesPresenter {
         return MessagesPresenter(
             navigator = navigator,
             room = joinedRoom,
+            brandFeatureConfig = BrandFeatureConfig(
+                hasMessages = true,
+                hasServices = true,
+                hasCalendar = true,
+                hasTaskManagement = hasTaskManagement,
+                hasSpaces = true,
+                hasStartChat = true,
+            ),
             composerPresenter = messageComposerPresenter,
             voiceMessageComposerPresenterFactory = FakeDefaultVoiceMessageComposerPresenterFactory(backgroundScope),
             timelinePresenter = { timelineState },

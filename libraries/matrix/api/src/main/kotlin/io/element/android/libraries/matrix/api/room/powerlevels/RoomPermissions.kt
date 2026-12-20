@@ -176,6 +176,11 @@ fun RoomPermissions.canCall(): Boolean {
     return canOwnUserSendState(StateEventType.CallMember)
 }
 
+/** Encrypted rooms send m.room.encrypted events instead of m.room.message events. */
+fun RoomPermissions.canOwnUserSendRoomMessage(isEncrypted: Boolean): Boolean {
+    return canOwnUserSendMessage(if (isEncrypted) MessageEventType.RoomEncrypted else MessageEventType.RoomMessage)
+}
+
 fun <T> Result<RoomPermissions>.use(default: T, block: (RoomPermissions) -> T): T {
     return fold(
         onSuccess = { perms ->
