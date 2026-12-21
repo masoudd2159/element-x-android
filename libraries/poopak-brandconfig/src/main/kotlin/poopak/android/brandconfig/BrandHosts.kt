@@ -11,4 +11,5 @@ data class BrandHosts(
     val backendHost: String,
     val webHost: String,
     val servicesHost: String,
+    val serviceSsoHosts: Set<String> = emptySet(),
 )

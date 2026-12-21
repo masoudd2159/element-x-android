@@ -1,0 +1,10 @@
+<resources>
+    <string name="screen_services_support">Support</string>
+    <string name="screen_services_help_title">%1$s help</string>
+    <string name="screen_services_banner">Banner %1$d of %2$d</string>
+    <string name="screen_services_empty">No services found</string>
+    <string name="screen_services_help">Help</string>
+    <string name="error_services_load">Couldn’t load services. Try again.</string>
+    <string name="error_services_pin">Couldn’t update pinned services. Try again.</string>
+    <string name="error_services_open">Couldn’t open this service.</string>
+</resources>

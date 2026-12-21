@@ -58,6 +58,7 @@ dependencies {
     implementation(projects.features.preferences.impl)
     implementation(projects.features.reportroom.api)
     implementation(projects.features.rolesandpermissions.api)
+    implementation(projects.features.services.api)
     implementation(projects.features.taskmanagement.api)
     implementation(projects.libraries.previewutils)
     api(projects.features.home.api)

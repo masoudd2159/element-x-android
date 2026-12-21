@@ -84,6 +84,7 @@ object AppBindingContainer {
         backendHost = BuildConfig.BACKEND_HOST,
         webHost = BuildConfig.WEB_HOST,
         servicesHost = BuildConfig.SERVICES_HOST,
+        serviceSsoHosts = BuildConfig.SERVICE_SSO_HOSTS.split(",").filter(String::isNotEmpty).toSet(),
     )
 
     @Provides

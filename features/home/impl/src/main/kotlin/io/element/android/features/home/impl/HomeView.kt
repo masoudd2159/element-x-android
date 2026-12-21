@@ -87,6 +87,7 @@ fun HomeView(
     onDeclineInviteAndBlockUser: (roomSummary: RoomListRoomSummary) -> Unit,
     acceptDeclineInviteView: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    servicesContent: @Composable (Modifier, () -> Unit) -> Unit = { _, _ -> },
     taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit = { _, _ -> },
     leaveRoomView: @Composable () -> Unit,
 ) {
@@ -131,6 +132,7 @@ fun HomeView(
             onCreateSpaceClick = { if (firstThrottler.canHandle()) onCreateSpaceClick() },
             onMenuActionClick = onMenuActionClick,
             onSwitchToAccount = onSwitchToAccount,
+            servicesContent = servicesContent,
             taskManagementContent = taskManagementContent,
         )
 
@@ -170,6 +172,7 @@ private fun HomeScaffold(
     onCreateSpaceClick: () -> Unit,
     onMenuActionClick: (RoomListMenuAction) -> Unit,
     onSwitchToAccount: (SessionId) -> Unit,
+    servicesContent: @Composable (Modifier, () -> Unit) -> Unit,
     taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -346,8 +349,17 @@ private fun HomeScaffold(
                             }
                         }
                     }
-                    // The scaffold supplies the empty content area for Phase 1 tabs.
-                    HomeNavigationBarItem.Services,
+                    HomeNavigationBarItem.Services -> {
+                        if (HomeNavigationBarItem.Services in state.enabledNavigationItems) {
+                            servicesContent(
+                                Modifier.fillMaxSize().padding(outerPadding).consumeWindowInsets(outerPadding)
+                                    .padding(lazyColumnContentPadding).consumeWindowInsets(lazyColumnContentPadding)
+                                    .padding(contentPadding),
+                            ) {
+                                state.enabledNavigationItems.firstOrNull()?.let { state.eventSink(HomeEvent.SelectHomeNavigationBarItem(it)) }
+                            }
+                        }
+                    }
                     HomeNavigationBarItem.Calendar,
                     null -> Unit
                 }

@@ -317,6 +317,20 @@ class LoggedInFlowNode(
             }
             NavTarget.Home -> {
                 val callback = object : HomeEntryPoint.Callback {
+                    override fun navigateToServiceLink(data: PermalinkData) {
+                        lifecycleScope.launch {
+                            when (data) {
+                                is PermalinkData.UserLink -> attachUser(data.userId)
+                                is PermalinkData.RoomLink -> attachRoom(
+                                    roomIdOrAlias = data.roomIdOrAlias,
+                                    serverNames = data.viaParameters,
+                                    initialElement = RoomNavigationTarget.Root(data.eventId),
+                                )
+                                else -> Unit
+                            }
+                        }
+                    }
+
                     override fun navigateToRoom(roomId: RoomId, eventId: EventId?, joinedRoom: JoinedRoom?) {
                         lifecycleScope.launch {
                             attachRoom(

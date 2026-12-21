@@ -44,6 +44,7 @@ import io.element.android.features.leaveroom.api.LeaveRoomRenderer
 import io.element.android.features.reportroom.api.ReportRoomEntryPoint
 import io.element.android.features.rolesandpermissions.api.ChangeRoomMemberRolesEntryPoint
 import io.element.android.features.rolesandpermissions.api.ChangeRoomMemberRolesListType
+import io.element.android.features.services.api.ServicesRenderer
 import io.element.android.features.taskmanagement.api.TaskManagementMode
 import io.element.android.features.taskmanagement.api.TaskManagementRenderer
 import io.element.android.libraries.architecture.AsyncData
@@ -92,6 +93,7 @@ class HomeFlowNode(
     private val changeRoomMemberRolesEntryPoint: ChangeRoomMemberRolesEntryPoint,
     private val leaveRoomRenderer: LeaveRoomRenderer,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
+    servicesFactory: ServicesRenderer.Factory,
     private val taskManagementRenderer: Lazy<TaskManagementRenderer> = lazy { error("Task Management renderer is required") },
 ) : BaseFlowNode<HomeFlowNode.NavTarget>(
     backstack = BackStack(
@@ -102,6 +104,7 @@ class HomeFlowNode(
     plugins = plugins
 ) {
     private val callback: HomeEntryPoint.Callback = callback()
+    private val services by lazy { servicesFactory.create(this) }
     private val restoredItemId = buildContext.savedStateMap?.get(SAVED_HOME_TAB) as? String
     private val stateFlow = launchMolecule { presenter.present(restoredItemId) }
 
@@ -244,6 +247,9 @@ class HomeFlowNode(
                 onReportRoomClick = ::navigateToReportRoom,
                 onDeclineInviteAndBlockUser = ::navigateToDeclineInviteAndBlockUser,
                 modifier = modifier,
+                servicesContent = { contentModifier, onHome ->
+                    services.Render(contentModifier, callback::navigateToServiceLink, onHome)
+                },
                 taskManagementContent = { contentModifier, onClose ->
                     taskManagementRenderer.value.Render(TaskManagementMode.Dashboard, onClose, contentModifier)
                 },

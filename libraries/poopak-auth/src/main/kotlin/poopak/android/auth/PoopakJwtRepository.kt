@@ -32,9 +32,14 @@ class PoopakJwtRepository(
         .apply { interceptors().removeAll { it is DynamicHttpLoggingInterceptor } }
         .build()
 
+    fun <T : Any> createApi(backend: HttpUrl, type: Class<T>): T {
+        require(httpsRoot(backend.toString()) == backend)
+        return retrofitFactory.create(backend.toString(), client).create(type)
+    }
+
     suspend fun authenticate(backend: HttpUrl, matrixToken: String): PoopakJwt {
         require(httpsRoot(backend.toString()) == backend && matrixToken.isNotBlank())
-        val api = retrofitFactory.create(backend.toString(), client).create(PoopakJwtApi::class.java)
+        val api = createApi(backend, PoopakJwtApi::class.java)
         val token = api.jwt("Bearer $matrixToken").token?.takeIf(String::isNotBlank)
             ?: error("Missing JWT")
         val expiry = jwtExpiryMillis(token)

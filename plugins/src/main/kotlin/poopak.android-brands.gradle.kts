@@ -23,6 +23,7 @@ data class BrandConfig(
     val webHost: String,
     val backendHost: String,
     val servicesHost: String,
+    val serviceSsoSubdomains: List<String> = emptyList(),
     val isDefault: Boolean = false,
     val centralizedBranding: Boolean = false,
     val iconBackground: String = "#FFFFFF",
@@ -184,6 +185,7 @@ val brands = listOf(
         webHost = "mypoopak.ir",
         backendHost = "api.mypoopak.ir",
         servicesHost = "serv.mypoopak.ir",
+        serviceSsoSubdomains = listOf("bills", "catering", "documents", "lms", "oncall", "survey"),
         isDefault = true,
     ),
     BrandConfig(
@@ -261,6 +263,9 @@ android {
                 buildConfigField("String", "WEB_HOST", "\"${brand.webHost}\"")
                 buildConfigField("String", "BACKEND_HOST", "\"${brand.backendHost}\"")
                 buildConfigField("String", "SERVICES_HOST", "\"${brand.servicesHost}\"")
+
+                val ssoHosts = brand.serviceSsoSubdomains.joinToString(",") { "$it.${brand.webHost}" }
+                buildConfigField("String", "SERVICE_SSO_HOSTS", "\"$ssoHosts\"")
 
                 resValue("string", "brand_web_host", brand.webHost)
                 resValue(
