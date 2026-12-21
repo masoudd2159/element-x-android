@@ -20,21 +20,23 @@ fun JoinedRoom.isEligibleForRoomDocument(info: RoomInfo = info()): Boolean =
     roomCoroutineScope.isActive &&
         MatrixPatterns.isRoomId(roomId.value) &&
         info.id == roomId &&
+        info.isEncrypted != null &&
         info.currentUserMembership == CurrentUserMembership.JOINED &&
         !info.isSpace &&
         info.successorRoom == null
 
 /** Validate the current Matrix permission before allowing access to a room document. */
 suspend fun JoinedRoom.canAccessRoomDocument(): Boolean {
+    val encrypted = info().isEncrypted ?: return false
     if (!isEligibleForRoomDocument()) return false
 
     return try {
         val canSendMessage = withTimeoutOrNull(30_000L) {
             roomPermissions().use(false) { permissions ->
-                permissions.canOwnUserSendRoomMessage(isEncrypted = info().isEncrypted == true)
+                permissions.canOwnUserSendRoomMessage(isEncrypted = encrypted)
             }
         } == true
-        canSendMessage && isEligibleForRoomDocument()
+        canSendMessage && info().isEncrypted == encrypted && isEligibleForRoomDocument()
     } catch (exception: CancellationException) {
         throw exception
     } catch (_: Exception) {

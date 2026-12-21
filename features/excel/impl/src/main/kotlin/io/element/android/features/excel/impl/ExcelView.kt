@@ -69,8 +69,9 @@ internal fun ExcelView(state: ExcelState, onClose: () -> Unit, modifier: Modifie
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.Center) {
+            val onExport = key(state.exportSession) { rememberSpreadsheetExport() }
             when (val status = state.status) {
-                is ExcelStatus.Document -> key(status) { ExcelDocument(status, state.retry) }
+                is ExcelStatus.Document -> key(status) { ExcelDocument(status, state.retry, onExport) }
                 else -> ExcelStatusView(status, state.retry)
             }
         }
@@ -78,22 +79,17 @@ internal fun ExcelView(state: ExcelState, onClose: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun ExcelDocument(document: ExcelStatus.Document, onRetry: () -> Unit) {
-    val supported = remember { runCatching { ExcelWebView.isSupported() }.getOrDefault(false) }
-    var failure by remember { mutableStateOf<ExcelStatus?>(if (supported) null else ExcelStatus.Unsupported) }
-    var ready by remember { mutableStateOf(false) }
-    var webView by remember { mutableStateOf<ExcelWebView?>(null) }
+private fun rememberSpreadsheetExport(): (ByteArray) -> Unit {
     var export by remember { mutableStateOf<ByteArray?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transferError = { Toast.makeText(context, R.string.screen_excel_transfer_error, Toast.LENGTH_SHORT).show() }
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        webView?.deliverFile(uri)
-    }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX_MIME)) { uri ->
         val data = export
         export = null
-        if (uri != null && uri.scheme == "content" && data != null && failure == null) {
+        if (uri != null && (uri.scheme != "content" || data == null)) {
+            transferError()
+        } else if (uri != null && data != null) {
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
@@ -116,6 +112,28 @@ private fun ExcelDocument(document: ExcelStatus.Document, onRetry: () -> Unit) {
         onDispose { export = null }
     }
 
+    return { data ->
+        if (export == null) {
+            export = data
+            runCatching { saver.launch("spreadsheet.xlsx") }.onFailure {
+                export = null
+                transferError()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExcelDocument(document: ExcelStatus.Document, onRetry: () -> Unit, onExport: (ByteArray) -> Unit) {
+    val supported = remember { runCatching { ExcelWebView.isSupported() }.getOrDefault(false) }
+    var failure by remember { mutableStateOf<ExcelStatus?>(if (supported) null else ExcelStatus.Unsupported) }
+    var ready by remember { mutableStateOf(false) }
+    var webView by remember { mutableStateOf<ExcelWebView?>(null) }
+    val context = LocalContext.current
+    val transferError = { Toast.makeText(context, R.string.screen_excel_transfer_error, Toast.LENGTH_SHORT).show() }
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        webView?.deliverFile(uri)
+    }
     val error = failure
     if (error != null) {
         ExcelStatusView(error, onRetry)
@@ -151,15 +169,7 @@ private fun ExcelDocument(document: ExcelStatus.Document, onRetry: () -> Unit) {
                                     transferError()
                                 }
                         },
-                        onExport = { data ->
-                            if (export == null) {
-                                export = data
-                                runCatching { saver.launch("spreadsheet.xlsx") }.onFailure {
-                                    export = null
-                                    transferError()
-                                }
-                            }
-                        },
+                        onExport = onExport,
                         onTransferError = transferError,
                     )
                 }
@@ -172,7 +182,6 @@ private fun ExcelDocument(document: ExcelStatus.Document, onRetry: () -> Unit) {
         onRelease = {
             (it as? ExcelWebView)?.release()
             webView = null
-            export = null
         },
     )
     if (!ready) CircularProgressIndicator()

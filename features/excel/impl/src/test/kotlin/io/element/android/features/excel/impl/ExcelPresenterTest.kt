@@ -70,6 +70,32 @@ class ExcelPresenterTest {
     )
 
     @Test
+    fun `revoking room permission cancels an exchange in flight`() = runTest {
+        val room = room()
+        val presenter = ExcelPresenter(client, InMemorySessionStore(listOf(session)), repository, hosts, flags)
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        coEvery { repository.authenticate(any(), session.accessToken) } coAnswers {
+            started.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled.complete(Unit)
+            }
+        }
+        Presenter { presenter.present(room) }.test {
+            started.await()
+            room.baseRoom.givenRoomPermissions(FakeRoomPermissions())
+            cancelled.await()
+            var state = awaitItem()
+            while (state.status != ExcelStatus.AccessError) state = awaitItem()
+            assertThat(state.exportSession).isNull()
+            coVerify(exactly = 1) { repository.authenticate(any(), session.accessToken) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `the document disappears when permission is revoked and returns when restored`() = runTest {
         val room = room()
         val store = InMemorySessionStore(listOf(session))
@@ -81,15 +107,19 @@ class ExcelPresenterTest {
             while (state.status !is ExcelStatus.Document) state = awaitItem()
             assertThat(state.status.token).isSameInstanceAs(jwt)
 
+            val exportSession = state.exportSession
+            assertThat(exportSession).isNotNull()
             room.baseRoom.givenRoomPermissions(FakeRoomPermissions())
             do {
                 state = awaitItem()
             } while (state.status != ExcelStatus.AccessError)
+            assertThat(state.exportSession).isNull()
             room.baseRoom.givenRoomPermissions(FakeRoomPermissions(canSendMessage = { true }))
             do {
                 state = awaitItem()
             } while (state.status !is ExcelStatus.Document)
 
+            assertThat(state.exportSession).isNotSameInstanceAs(exportSession)
             room.givenRoomInfo(room.info().copy(currentUserMembership = CurrentUserMembership.LEFT))
             do {
                 state = awaitItem()

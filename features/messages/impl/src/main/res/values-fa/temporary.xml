@@ -2,4 +2,5 @@
 <resources>
     <string name="a11y_open_room_task_management">باز کردن مدیریت وظایف گفتگو</string>
     <string name="a11y_open_excel">نمایش اکسل</string>
+    <string name="error_room_document_access">بررسی دسترسی شما به این گفتگو ممکن نشد. دوباره تلاش کنید.</string>
 </resources>

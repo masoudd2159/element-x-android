@@ -69,7 +69,6 @@ import io.element.android.features.messages.impl.voicemessages.composer.DefaultV
 import io.element.android.features.roomcall.api.RoomCallState
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationEvent
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationState
-import io.element.android.features.taskmanagement.api.isEligibleForTaskManagement
 import io.element.android.libraries.androidutils.clipboard.ClipboardHelper
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.architecture.AsyncData
@@ -205,18 +204,22 @@ class MessagesPresenter(
 
         val resolvedUserEventPermissions by room.resolvedUserEventPermissionsAsState()
         val userEventPermissions = resolvedUserEventPermissions ?: UserEventPermissions.DEFAULT
-        var excelRoomActive by remember(room) { mutableStateOf(room.roomCoroutineScope.isActive) }
-        if (brandFeatureConfig.hasExcel) {
+        val hasRoomDocuments = brandFeatureConfig.hasExcel || brandFeatureConfig.hasTaskManagement
+        var documentRoomActive by remember(room) { mutableStateOf(room.roomCoroutineScope.isActive) }
+        if (hasRoomDocuments) {
             LaunchedEffect(room) {
                 room.roomCoroutineScope.coroutineContext[Job]?.join()
-                excelRoomActive = false
+                documentRoomActive = false
             }
         }
-        val resolvedExcelPermissions = if (brandFeatureConfig.hasExcel) {
+        val documentPermissions = if (hasRoomDocuments && roomInfo.isEncrypted != null) {
             room.resolvedUserEventPermissionsAsState(invalidateBeforeLookup = true).value
         } else {
             null
         }
+
+        val canOpenRoomDocument = documentRoomActive && room.sessionId == matrixClient.sessionId &&
+            documentPermissions?.canSendMessage == true && room.isEligibleForRoomDocument(roomInfo)
 
         val roomAvatar by remember {
             derivedStateOf { roomInfo.avatarData() }
@@ -378,15 +381,8 @@ class MessagesPresenter(
             showReinvitePrompt = showReinvitePrompt,
             enableTextFormatting = MessageComposerConfig.ENABLE_RICH_TEXT_EDITING,
             roomCallState = roomCallState,
-            showTaskManagement = brandFeatureConfig.hasTaskManagement &&
-                resolvedUserEventPermissions != null &&
-                userEventPermissions.canSendMessage &&
-                room.isEligibleForTaskManagement(roomInfo),
-            showExcel = brandFeatureConfig.hasExcel && excelRoomActive &&
-                room.sessionId == matrixClient.sessionId &&
-                roomInfo.isEncrypted != null &&
-                resolvedExcelPermissions?.canSendMessage == true &&
-                room.isEligibleForRoomDocument(roomInfo) &&
+            showTaskManagement = brandFeatureConfig.hasTaskManagement && canOpenRoomDocument,
+            showExcel = brandFeatureConfig.hasExcel && canOpenRoomDocument &&
                 timelineState.timelineMode !is Timeline.Mode.Thread &&
                 !timelineState.isSelectionModeActive,
             appName = buildMeta.applicationName,

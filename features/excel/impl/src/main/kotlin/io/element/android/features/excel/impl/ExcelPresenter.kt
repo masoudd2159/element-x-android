@@ -71,6 +71,8 @@ class ExcelPresenter(
         }
         // Discard the document whenever room eligibility or the observed permission changes.
         var status by remember(room, attempt, eligible, permission) { mutableStateOf<ExcelStatus>(ExcelStatus.Loading) }
+        // Keep the save operation alive across JWT renewal only within this authorised Matrix session.
+        var exportSession by remember(room, attempt, eligible, permission) { mutableStateOf<Any?>(null) }
         LaunchedEffect(room, attempt, eligible, permission) {
             if (!eligible || permission == false) {
                 status = ExcelStatus.AccessError
@@ -92,6 +94,7 @@ class ExcelPresenter(
                     session.poopakCredentials(config.backend, client.sessionId.value, client.deviceId.value)
                 }
                 sessionStore.sessionsFlow().map { credentials(it.firstOrNull()) }.distinctUntilChanged().collectLatest { current ->
+                    exportSession = null
                     status = ExcelStatus.Loading
                     if (current == null) {
                         status = ExcelStatus.AuthenticationError
@@ -133,6 +136,7 @@ class ExcelPresenter(
                             continue
                         }
                         expiredBeforeLoad = false
+                        if (exportSession == null) exportSession = Any()
                         status = ExcelStatus.Document(config, token)
                         val expiry = token.expiresAtMillis ?: return@collectLatest
                         while (expiry > System.currentTimeMillis()) {
@@ -154,6 +158,7 @@ class ExcelPresenter(
             permission == null && status != ExcelStatus.AccessError -> ExcelStatus.Loading
             else -> status
         }
-        return ExcelState(visibleStatus) { attempt++ }
+        val canExport = visibleStatus is ExcelStatus.Document || visibleStatus == ExcelStatus.Loading
+        return ExcelState(visibleStatus, exportSession.takeIf { canExport }) { attempt++ }
     }
 }

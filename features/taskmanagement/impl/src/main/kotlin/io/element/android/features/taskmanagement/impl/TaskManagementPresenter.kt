@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import poopak.android.auth.poopakCredentials
+import poopak.android.brandconfig.BrandFeatureConfig
 import poopak.android.brandconfig.BrandHosts
 import retrofit2.HttpException
 import timber.log.Timber
@@ -64,23 +65,28 @@ class TaskManagementPresenter(
     private val sessionStore: SessionStore,
     private val repository: TaskManagementRepository,
     private val brandHosts: BrandHosts,
+    private val brandFeatures: BrandFeatureConfig,
 ) : Presenter<TaskManagementState> {
     @Composable
     override fun present(): TaskManagementState = present(TaskManagementMode.Dashboard)
 
     @Composable
     fun present(mode: TaskManagementMode): TaskManagementState {
+        if (!brandFeatures.hasTaskManagement) {
+            return TaskManagementState(AuthenticationState.Error, AsyncData.Failure(IllegalStateException("Task management disabled"))) {}
+        }
         var attempt by remember(mode) { mutableIntStateOf(0) }
         val context = when (mode) {
             TaskManagementMode.Dashboard -> AsyncData.Success(TaskManagementContext.Dashboard)
             is TaskManagementMode.Room -> presentRoomContext(mode.joinedRoom, attempt)
         }
+        // Leaving this composition cancels both the exchange and the renewal timer.
+        if (context !is AsyncData.Success) {
+            val mismatched = mode is TaskManagementMode.Room && mode.joinedRoom.sessionId != client.sessionId
+            return TaskManagementState(if (mismatched) AuthenticationState.Error else AuthenticationState.Loading, context) { attempt++ }
+        }
         var authentication by remember(mode, attempt) { mutableStateOf<AuthenticationState>(AuthenticationState.Loading) }
         LaunchedEffect(mode, attempt) {
-            if (mode is TaskManagementMode.Room && mode.joinedRoom.sessionId != client.sessionId) {
-                authentication = AuthenticationState.Error
-                return@LaunchedEffect
-            }
             val config = TaskManagementConfig.from(brandHosts)
             if (config == null) {
                 Timber.w("TaskManagement: invalid brand configuration")
@@ -89,7 +95,7 @@ class TaskManagementPresenter(
             }
             try {
                 sessionStore.sessionsFlow()
-                    .map { it.firstOrNull().credentials(config, mode) }
+                    .map { it.firstOrNull().credentials(config) }
                     .distinctUntilChanged()
                     .collectLatest { credentials ->
                         authentication = AuthenticationState.Loading
@@ -98,7 +104,7 @@ class TaskManagementPresenter(
                             authentication = AuthenticationState.Error
                             return@collectLatest
                         }
-                        while (sessionStore.getLatestSession().credentials(config, mode) == credentials) {
+                        while (sessionStore.getLatestSession().credentials(config) == credentials) {
                             Timber.d("TaskManagement: authentication started")
                             val auth = try {
                                 withTimeoutOrNull(30_000L) {
@@ -116,7 +122,7 @@ class TaskManagementPresenter(
                                 authentication = AuthenticationState.Error
                                 return@collectLatest
                             }
-                            if (sessionStore.getLatestSession().credentials(config, mode) != credentials) return@collectLatest
+                            if (sessionStore.getLatestSession().credentials(config) != credentials) return@collectLatest
                             if (auth == null) {
                                 Timber.w("TaskManagement: JWT request timed out")
                                 authentication = AuthenticationState.Error
@@ -204,6 +210,6 @@ class TaskManagementPresenter(
         return context
     }
 
-    private fun SessionData?.credentials(config: TaskManagementConfig, mode: TaskManagementMode) =
-        poopakCredentials(config.backend, client.sessionId.value, client.deviceId.value.takeIf { mode is TaskManagementMode.Room })
+    private fun SessionData?.credentials(config: TaskManagementConfig) =
+        poopakCredentials(config.backend, client.sessionId.value, client.deviceId.value)
 }

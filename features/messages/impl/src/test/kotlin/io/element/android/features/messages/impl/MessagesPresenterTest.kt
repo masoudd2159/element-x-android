@@ -172,7 +172,16 @@ class MessagesPresenterTest {
         createMessagesPresenter(joinedRoom = room, hasTaskManagement = true).testWithLifecycleOwner {
             assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isTrue()
         }
-        room.givenRoomInfo(room.info().copy(isDm = true, isDirect = true))
+        createMessagesPresenter(joinedRoom = room, hasTaskManagement = true, hasExcel = true).testWithLifecycleOwner {
+            val enabled = consumeItemsUntilTimeout().last()
+            assertThat(enabled.showTaskManagement).isTrue()
+            assertThat(enabled.showExcel).isTrue()
+            room.givenRoomInfo(room.info().copy(isEncrypted = null))
+            val unknown = consumeItemsUntilTimeout().last()
+            assertThat(unknown.showTaskManagement).isFalse()
+            assertThat(unknown.showExcel).isFalse()
+        }
+        room.givenRoomInfo(room.info().copy(isDm = true, isDirect = true, isEncrypted = false))
         createMessagesPresenter(joinedRoom = room, hasTaskManagement = true).testWithLifecycleOwner {
             assertThat(consumeItemsUntilTimeout().last().showTaskManagement).isTrue()
 

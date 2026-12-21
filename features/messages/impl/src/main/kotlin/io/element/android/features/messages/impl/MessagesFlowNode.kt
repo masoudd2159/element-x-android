@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import com.bumble.appyx.core.children.nodeOrNull
 import com.bumble.appyx.core.lifecycle.subscribe
@@ -80,7 +81,6 @@ import io.element.android.features.messages.impl.timeline.model.event.duration
 import io.element.android.features.poll.api.create.CreatePollEntryPoint
 import io.element.android.features.poll.api.create.CreatePollMode
 import io.element.android.features.taskmanagement.api.canAccessTaskManagement
-import io.element.android.features.taskmanagement.api.isEligibleForTaskManagement
 import io.element.android.libraries.androidutils.system.DeviceHasVulkanSupport
 import io.element.android.libraries.architecture.BackstackView
 import io.element.android.libraries.architecture.BaseFlowNode
@@ -249,6 +249,12 @@ class MessagesFlowNode(
     private var displayVulkanNotSupportedError by mutableStateOf(false)
     private var roomDocumentNavigationJob: Job? = null
 
+    private fun showRoomAccessError() {
+        asyncIndicatorState.enqueue(durationMs = AsyncIndicator.DURATION_SHORT) {
+            AsyncIndicator.Custom(text = stringResource(R.string.error_room_document_access))
+        }
+    }
+
     override fun onBuilt() {
         super.onBuilt()
         lifecycle.subscribe(
@@ -379,18 +385,18 @@ class MessagesFlowNode(
                     }
 
                     override fun navigateToTaskManagement() {
-                        if (roomDocumentNavigationJob?.isActive == true) return
+                        if (!brandFeatureConfig.hasTaskManagement || roomDocumentNavigationJob?.isActive == true) return
                         val joinedRoom = room as? JoinedRoom ?: return
                         val messagesKey = backstack.active?.key ?: return
-                        if (joinedRoom.sessionId != sessionId || !joinedRoom.isEligibleForTaskManagement() ||
-                            messagesKey.navTarget !is NavTarget.Messages
-                        ) {
-                            return
-                        }
+                        if (joinedRoom.sessionId != sessionId || messagesKey.navTarget !is NavTarget.Messages) return
 
                         roomDocumentNavigationJob = lifecycleScope.launch {
-                            if (joinedRoom.canAccessTaskManagement() && backstack.active?.key == messagesKey) {
+                            val allowed = joinedRoom.canAccessTaskManagement()
+                            if (backstack.active?.key != messagesKey) return@launch
+                            if (allowed) {
                                 backstack.push(NavTarget.TaskManagement())
+                            } else {
+                                showRoomAccessError()
                             }
                         }
                     }
@@ -402,8 +408,12 @@ class MessagesFlowNode(
                         if (joinedRoom.sessionId != sessionId || messagesKey.navTarget !is NavTarget.Messages) return
 
                         roomDocumentNavigationJob = lifecycleScope.launch {
-                            if (joinedRoom.canAccessExcel() && isAllowed() && backstack.active?.key == messagesKey) {
+                            val allowed = joinedRoom.canAccessExcel()
+                            if (backstack.active?.key != messagesKey) return@launch
+                            if (allowed && isAllowed()) {
                                 backstack.push(NavTarget.Excel())
+                            } else {
+                                showRoomAccessError()
                             }
                         }
                     }

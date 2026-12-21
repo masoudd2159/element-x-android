@@ -36,7 +36,7 @@ class ExcelViewTest : RobolectricTest() {
     @Test
     fun `authentication error can be retried`() = runAndroidComposeUiTest {
         val retry = lambdaRecorder<Unit> {}
-        setSafeContent { ExcelView(ExcelState(ExcelStatus.AuthenticationError, retry), onClose = {}) }
+        setSafeContent { ExcelView(ExcelState(ExcelStatus.AuthenticationError, retry = retry), onClose = {}) }
         val context = requireNotNull(activity)
         onNodeWithText(context.getString(R.string.screen_excel_authentication_error)).assertExists()
         onNodeWithText(context.getString(CommonStrings.action_retry)).performClick()

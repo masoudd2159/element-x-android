@@ -206,6 +206,21 @@ class HomePresenterTest {
     }
 
     @Test
+    fun `TMS Home entry and restoration are independent of Excel availability`() {
+        for (hasTaskManagement in listOf(false, true)) {
+            for (hasExcel in listOf(false, true)) {
+                val items = HomeNavigationBarItem.enabledItems(defaultHomeBrandFeatures.copy(
+                    hasTaskManagement = hasTaskManagement,
+                    hasExcel = hasExcel,
+                ))
+                assertThat(HomeNavigationBarItem.TaskManagement in items).isEqualTo(hasTaskManagement)
+                val expected = if (hasTaskManagement) HomeNavigationBarItem.TaskManagement else HomeNavigationBarItem.Chats
+                assertThat(HomeNavigationBarItem.restore("task_management", items)).isEqualTo(expected)
+            }
+        }
+    }
+
+    @Test
     fun `restore keeps an enabled item and falls back when a saved item is unavailable`() {
         val defaultItems = HomeNavigationBarItem.enabledItems(defaultHomeBrandFeatures)
         val limitedItems = HomeNavigationBarItem.enabledItems(

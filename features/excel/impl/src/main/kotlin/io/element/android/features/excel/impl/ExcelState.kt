@@ -18,4 +18,4 @@ internal sealed interface ExcelStatus {
     class Document(val config: ExcelConfig, val token: PoopakJwt) : ExcelStatus
 }
 
-internal data class ExcelState(val status: ExcelStatus, val retry: () -> Unit)
+internal data class ExcelState(val status: ExcelStatus, val exportSession: Any? = null, val retry: () -> Unit)

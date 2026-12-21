@@ -2,4 +2,5 @@
 <resources>
     <string name="a11y_open_room_task_management">Open room task management</string>
     <string name="a11y_open_excel">Open Excel</string>
+    <string name="error_room_document_access">Could not verify your access to this room. Please try again.</string>
 </resources>
