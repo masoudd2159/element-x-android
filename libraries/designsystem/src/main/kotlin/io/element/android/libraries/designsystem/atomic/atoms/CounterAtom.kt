@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -109,12 +110,18 @@ fun CounterAtom(
                 modifier = sizeModifier
                     .align(Alignment.Center)
                     .padding(extraPadding),
-                text = countAsText,
+                text = if (LocalConfiguration.current.locales[0].language == "fa") countAsText.toPersianDigits() else countAsText,
                 style = textStyle,
                 color = contentColor ?: ElementTheme.colors.textOnSolidPrimary,
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+private fun String.toPersianDigits() = buildString {
+    for (char in this@toPersianDigits) {
+        append(if (char in '0'..'9') '۰' + (char - '0') else char)
     }
 }
 

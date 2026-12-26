@@ -17,15 +17,15 @@ class DateTimeFormatters(
     private val locale: Locale,
 ) {
     val onlyTimeFormatter: DateTimeFormatter by lazy {
-        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withLocalizedDigits()
     }
 
     val time24HourFormatter: DateTimeFormatter by lazy {
-        DateTimeFormatter.ofPattern(bestDateTimePattern("Hm"), locale)
+        DateTimeFormatter.ofPattern(bestDateTimePattern("Hm"), locale).withLocalizedDigits()
     }
 
     val time12HourFormatter: DateTimeFormatter by lazy {
-        DateTimeFormatter.ofPattern(bestDateTimePattern("hm"), locale)
+        DateTimeFormatter.ofPattern(bestDateTimePattern("hm"), locale).withLocalizedDigits()
     }
 
     val dateWithMonthAndYearFormatter: DateTimeFormatter by lazy {
@@ -35,7 +35,7 @@ class DateTimeFormatters(
 
     val dateWithMonthFormatter: DateTimeFormatter by lazy {
         val pattern = bestDateTimePattern("d MMM")
-        DateTimeFormatter.ofPattern(pattern, locale)
+        DateTimeFormatter.ofPattern(pattern, locale).withLocalizedDigits()
     }
 
     val dateWithDayFormatter: DateTimeFormatter by lazy {
@@ -45,7 +45,7 @@ class DateTimeFormatters(
 
     val dateWithYearFormatter: DateTimeFormatter by lazy {
         val pattern = bestDateTimePattern("dd.MM.yyyy")
-        DateTimeFormatter.ofPattern(pattern, locale)
+        DateTimeFormatter.ofPattern(pattern, locale).withLocalizedDigits()
     }
 
     val dateWithFullFormatFormatter: DateTimeFormatter by lazy {
@@ -55,6 +55,10 @@ class DateTimeFormatters(
     val dateWithFullFormatNoYearFormatter: DateTimeFormatter by lazy {
         val pattern = DateFormat.getBestDateTimePattern(locale, "EEEE d MMMM") ?: "EEEE d MMMM"
         DateTimeFormatter.ofPattern(pattern, locale)
+    }
+
+    private fun DateTimeFormatter.withLocalizedDigits(): DateTimeFormatter {
+        return if (locale.language == "fa") withDecimalStyle(decimalStyle.withZeroDigit('۰')) else this
     }
 
     private fun bestDateTimePattern(pattern: String): String {
