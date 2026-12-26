@@ -15,9 +15,11 @@ import androidx.browser.customtabs.CustomTabsIntent
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import poopak.android.auth.PoopakJwt
 import poopak.android.auth.PoopakSessionCredentials
 import poopak.android.auth.httpsRoot
 import poopak.android.auth.sameOrigin
+import poopak.android.brandconfig.BrandHosts
 import java.net.URI
 
 internal sealed interface Destination {
@@ -25,7 +27,9 @@ internal sealed interface Destination {
     data object Back : Destination
     class Matrix(val data: PermalinkData) : Destination
     class External(val intent: Intent) : Destination
-    class Web(val url: String, val embedded: Boolean, val expires: Long?) : Destination
+    class Web(val url: String, val embedded: Boolean, val expires: Long?, val policy: ServicePolicy, private val authenticated: Boolean) : Destination {
+        fun shouldRenew(mainFrame: Boolean, status: Int) = authenticated && mainFrame && status == 401
+    }
 }
 
 internal class SupportLink(val item: Support) : ServiceLink {
@@ -39,6 +43,15 @@ internal class SupportLink(val item: Support) : ServiceLink {
 
 internal suspend fun ServicesRepository.prepare(session: PoopakSessionCredentials, parser: PermalinkParser, link: ServiceLink): Destination {
     verify(session)
+    return prepareService(hosts, parser, link) { exchange(session) }
+}
+
+internal suspend fun prepareService(
+    hosts: BrandHosts,
+    parser: PermalinkParser,
+    link: ServiceLink,
+    exchange: suspend () -> PoopakJwt,
+): Destination {
     val raw = requireNotNull(link.url).trim()
     require(raw.isNotEmpty())
     if (link is SupportLink) {
@@ -70,14 +83,15 @@ internal suspend fun ServicesRepository.prepare(session: PoopakSessionCredential
     val embedded = link.openInPoopak == 1
     require(target.isHttps || (!embedded && link.needPoopakToken == 0 && uri.scheme.equals("http", true)))
     if (link is SupportLink) return Destination.External(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
-    if (link.needPoopakToken == 0) return Destination.Web(raw, embedded, null)
+    val policy = ServicePolicy(target, hosts)
+    if (link.needPoopakToken == 0) return Destination.Web(raw, embedded, null, policy, authenticated = false)
 
     // The catalogue uses a literal path suffix. Never put a bearer into a query, fragment or arbitrary host.
     val allowed = hosts.serviceSsoHosts + hosts.servicesHost + hosts.webHost
     require(allowed.any { host -> httpsRoot("https://$host")?.let { target.sameOrigin(it) } == true })
     require(uri.rawQuery == null && uri.rawFragment == null)
-    val auth = exchange(session)
-    return Destination.Web("$raw/${auth.jwt}", embedded, auth.expiresAtMillis)
+    val auth = exchange()
+    return Destination.Web("$raw/${auth.jwt}", embedded, auth.expiresAtMillis, policy, authenticated = true)
 }
 
 internal fun Context.openBrowser(url: String) {

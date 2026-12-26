@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -90,6 +91,7 @@ import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,10 +100,12 @@ internal fun ServicesView(state: ServicesState, modifier: Modifier, onMatrixLink
     var selected by remember { mutableStateOf<ServiceLink?>(null) }
     var page by remember { mutableStateOf<Destination.Web?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
+    var preparationFailed by remember { mutableStateOf(false) }
+    val renewal = remember(selected) { ServiceRenewal() }
     LaunchedEffect(selected, attempt) {
         val link = selected ?: return@LaunchedEffect
         try {
-            when (val target = state.prepare(link)) {
+            when (val target = withTimeoutOrNull(30_000L) { state.prepare(link) } ?: error("Service timed out")) {
                 Destination.Back -> Unit
                 Destination.Home -> onHome()
                 is Destination.Matrix -> onMatrixLink(target.data)
@@ -111,17 +115,41 @@ internal fun ServicesView(state: ServicesState, modifier: Modifier, onMatrixLink
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            if (link.openInPoopak == 1 && link.inAppLink == 0) {
+                preparationFailed = true
+                return@LaunchedEffect
+            }
             Toast.makeText(context, R.string.error_services_open, Toast.LENGTH_SHORT).show()
         }
         if (page == null) selected = null
     }
-    page?.let {
-        ServiceDocument(it, selected?.title.orEmpty(), close = {
-            page = null
-            selected = null
-        }, renew = {
-            page = null
-            attempt++
+    fun close() {
+        preparationFailed = false
+        page = null
+        selected = null
+    }
+    fun retry() {
+        preparationFailed = false
+        page = null
+        attempt++
+    }
+    if (preparationFailed) {
+        Dialog(onDismissRequest = ::close) {
+            Box(Modifier.background(ElementTheme.colors.bgCanvasDefault).padding(24.dp)) {
+                ServiceError(R.string.error_services_open, ::retry)
+            }
+        }
+    }
+    page?.let { current ->
+        ServiceDocument(current, selected?.title.orEmpty(), close = ::close, retry = ::retry, renew = {
+            if (page === current) {
+                if (renewal.allow()) {
+                    retry()
+                } else {
+                    page = null
+                    preparationFailed = true
+                }
+            }
         })
     }
     val refresh = { state.eventSink(ServicesEvent.Refresh) }
@@ -136,7 +164,7 @@ internal fun ServicesView(state: ServicesState, modifier: Modifier, onMatrixLink
             PullToRefreshBox(isRefreshing = state.loading, onRefresh = refresh) {
                 CatalogueGrid(catalogue, state, refresh) { if (selected == null) selected = it }
             }
-            if (selected != null && page == null) CircularProgressIndicator()
+            if (selected != null && page == null && !preparationFailed) CircularProgressIndicator()
         }
     }
 }

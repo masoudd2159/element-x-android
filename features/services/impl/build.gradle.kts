@@ -1,4 +1,5 @@
 import extension.setupDependencyInjection
+import extension.testCommonDependencies
 
 /*
  * Copyright (c) 2026 Poopak
@@ -38,4 +39,7 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.androidx.browser)
+
+    testCommonDependencies(libs)
+    testImplementation(projects.libraries.matrix.test)
 }
