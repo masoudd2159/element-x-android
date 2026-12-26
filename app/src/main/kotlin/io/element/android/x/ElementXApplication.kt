@@ -49,7 +49,7 @@ class ElementXApplication private constructor(
     @Inject lateinit var applicationInfoLogger: ApplicationInfoLogger
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(PoopakAppLocaleManager.localizedContext(base))
+        super.attachBaseContext(PoopakAppLocaleManager.localizedApplicationContext(base))
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

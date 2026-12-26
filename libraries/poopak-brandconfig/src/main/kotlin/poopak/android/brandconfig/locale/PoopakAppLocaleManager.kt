@@ -13,6 +13,7 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import android.text.TextUtils
 import androidx.annotation.RequiresApi
 
 sealed interface PoopakApplicationLocale {
@@ -23,15 +24,35 @@ sealed interface PoopakApplicationLocale {
 
 object PoopakAppLocaleManager {
     /**
-     * Returns a context configured with the persisted application locale on API 28-32.
-     * API 33+ is configured by the platform's [LocaleManager].
+     * Initializes the application locale before AndroidX Startup runs. On API 33+, keep the
+     * long-lived Application context managed by [LocaleManager] so future locale changes reach it.
+     */
+    fun localizedApplicationContext(base: Context): Context {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            initialize(base)
+            return base
+        }
+        return localizedContext(base)
+    }
+
+    /**
+     * Returns a context configured with the selected application locale before UI creation.
+     * On API 33+, the platform locale can be set before the base resources reflect it.
      */
     fun localizedContext(base: Context): Context {
         val applicationLocale = initialize(base)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || applicationLocale is PoopakApplicationLocale.SystemDefault) {
+        if (applicationLocale !is PoopakApplicationLocale.Language) {
             return base
         }
-        return createLocalizedContext(base, (applicationLocale as PoopakApplicationLocale.Language).languageTag)
+        val locales = LocaleList.forLanguageTags(applicationLocale.languageTag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val configuration = base.resources.configuration
+            if (configuration.locales[0] == locales[0] && configuration.layoutDirection == TextUtils.getLayoutDirectionFromLocale(locales[0])) {
+                return base
+            }
+            return createLocalizedContext(base, Api33ApplicationLocales.effectiveLocales(base))
+        }
+        return createLocalizedContext(base, locales)
     }
 
     /** The current application locale, initializing the Persian default when needed. */
@@ -71,11 +92,9 @@ object PoopakAppLocaleManager {
         return result.persistedLocale.toPublicLocale()
     }
 
-    private fun createLocalizedContext(base: Context, languageTag: String): Context {
-        val locales = LocaleList.forLanguageTags(languageTag)
-        val configuration = Configuration(base.resources.configuration).apply {
+    private fun createLocalizedContext(base: Context, locales: LocaleList): Context {
+        val configuration = Configuration().apply {
             setLocales(locales)
-            setLayoutDirection(locales[0])
         }
         return base.createConfigurationContext(configuration)
     }
@@ -113,6 +132,16 @@ private object Api33ApplicationLocales {
 
     fun set(context: Context, languageTag: String) {
         localeManager(context).applicationLocales = LocaleList.forLanguageTags(languageTag)
+    }
+
+    fun effectiveLocales(context: Context): LocaleList {
+        val manager = localeManager(context)
+        // Match the framework's locale order, including the device's fallback languages.
+        return LocaleList.forLanguageTags(
+            listOf(manager.applicationLocales.toLanguageTags(), manager.systemLocales.toLanguageTags())
+                .filter { it.isNotEmpty() }
+                .joinToString(","),
+        )
     }
 
     fun useSystem(context: Context) {
