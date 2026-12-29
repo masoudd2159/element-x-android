@@ -37,6 +37,7 @@ import io.element.android.compound.tokens.generated.SemanticColors
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Text
+import io.element.android.libraries.designsystem.utils.toPersianDigits
 
 private const val MAX_COUNT = 99
 private const val MAX_COUNT_STRING = "$MAX_COUNT+"
@@ -116,12 +117,6 @@ fun CounterAtom(
                 textAlign = TextAlign.Center,
             )
         }
-    }
-}
-
-private fun String.toPersianDigits() = buildString {
-    for (char in this@toPersianDigits) {
-        append(if (char in '0'..'9') '۰' + (char - '0') else char)
     }
 }
 

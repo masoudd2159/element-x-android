@@ -1,0 +1,34 @@
+<resources>
+    <string name="screen_calendar_overview">Daily overview</string>
+    <string name="screen_calendar_calendar">Calendar</string>
+    <string name="screen_calendar_events">Events</string>
+    <string name="screen_calendar_today">Today</string>
+    <string name="screen_calendar_holiday">Public holiday</string>
+    <string name="screen_calendar_occasions">Occasions</string>
+    <string name="screen_calendar_daily">Daily events</string>
+    <string name="screen_calendar_empty">No events for this day.</string>
+    <string name="screen_calendar_organizer">Organiser</string>
+    <string name="screen_calendar_invitee">Invited</string>
+    <string name="screen_calendar_completed">Completed</string>
+    <string name="screen_calendar_cancelled">Cancelled</string>
+    <string name="screen_calendar_repeat">Recurring</string>
+    <string name="screen_calendar_all_day">All day</string>
+    <string name="action_calendar_retry">Retry</string>
+    <string name="error_calendar_auth">Could not sign in to Calendar.</string>
+    <string name="error_calendar_network">Could not connect. Check your network.</string>
+    <string name="error_calendar_business">The calendar request was rejected.</string>
+    <string name="error_calendar_forbidden">You do not have access to this calendar.</string>
+    <string name="error_calendar_server">Could not load calendar data.</string>
+    <string name="screen_calendar_starts">Starts</string>
+    <string name="screen_calendar_continues">Continues</string>
+    <string name="screen_calendar_ends">Ends</string>
+    <string name="screen_calendar_midnight">Until midnight</string>
+    <string name="error_calendar_partial">Some information for this day could not be loaded.</string>
+    <string name="a11y_calendar_completion">Completion of %1$s</string>
+    <string name="a11y_calendar_one">One participant</string>
+    <string name="a11y_calendar_group">%1$s participants</string>
+    <string name="a11y_calendar_unknown">Participant information unavailable</string>
+    <string name="error_calendar_completion">Could not update completion. Try again.</string>
+    <string name="a11y_calendar_occasions">Show occasions</string>
+    <string name="action_calendar_close">Close</string>
+</resources>

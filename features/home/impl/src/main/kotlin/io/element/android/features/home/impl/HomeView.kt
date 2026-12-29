@@ -87,6 +87,7 @@ fun HomeView(
     onDeclineInviteAndBlockUser: (roomSummary: RoomListRoomSummary) -> Unit,
     acceptDeclineInviteView: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    calendarContent: @Composable (Modifier) -> Unit = {},
     servicesContent: @Composable (Modifier, () -> Unit) -> Unit = { _, _ -> },
     taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit = { _, _ -> },
     leaveRoomView: @Composable () -> Unit,
@@ -132,6 +133,7 @@ fun HomeView(
             onCreateSpaceClick = { if (firstThrottler.canHandle()) onCreateSpaceClick() },
             onMenuActionClick = onMenuActionClick,
             onSwitchToAccount = onSwitchToAccount,
+            calendarContent = calendarContent,
             servicesContent = servicesContent,
             taskManagementContent = taskManagementContent,
         )
@@ -172,6 +174,7 @@ private fun HomeScaffold(
     onCreateSpaceClick: () -> Unit,
     onMenuActionClick: (RoomListMenuAction) -> Unit,
     onSwitchToAccount: (SessionId) -> Unit,
+    calendarContent: @Composable (Modifier) -> Unit,
     servicesContent: @Composable (Modifier, () -> Unit) -> Unit,
     taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
@@ -181,7 +184,11 @@ private fun HomeScaffold(
     }
 
     val appBarState = rememberTopAppBarState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(appBarState)
+    val scrollBehavior = if (state.currentHomeNavigationBarItem == HomeNavigationBarItem.Calendar) {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    } else {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(appBarState)
+    }
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
     val roomListState = state.roomListState
     val startChatAction = onStartChatClick.takeIf { state.showStartChat }
@@ -360,7 +367,13 @@ private fun HomeScaffold(
                             }
                         }
                     }
-                    HomeNavigationBarItem.Calendar,
+                    HomeNavigationBarItem.Calendar -> if (HomeNavigationBarItem.Calendar in state.enabledNavigationItems) {
+                        calendarContent(
+                            Modifier.fillMaxSize().padding(outerPadding).consumeWindowInsets(outerPadding)
+                                .padding(lazyColumnContentPadding).consumeWindowInsets(lazyColumnContentPadding)
+                                .padding(contentPadding),
+                        )
+                    }
                     null -> Unit
                 }
             }

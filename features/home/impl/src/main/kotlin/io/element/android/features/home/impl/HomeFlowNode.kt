@@ -33,6 +33,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.MobileScreen
 import io.element.android.annotations.ContributesNode
+import io.element.android.features.calendar.api.CalendarRenderer
 import io.element.android.features.home.api.HomeEntryPoint
 import io.element.android.features.home.impl.components.RoomListMenuAction
 import io.element.android.features.home.impl.model.RoomListRoomSummary
@@ -94,6 +95,7 @@ class HomeFlowNode(
     private val leaveRoomRenderer: LeaveRoomRenderer,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     servicesFactory: ServicesRenderer.Factory,
+    private val calendarRenderer: () -> CalendarRenderer,
     private val taskManagementRenderer: Lazy<TaskManagementRenderer> = lazy { error("Task Management renderer is required") },
 ) : BaseFlowNode<HomeFlowNode.NavTarget>(
     backstack = BackStack(
@@ -247,6 +249,7 @@ class HomeFlowNode(
                 onReportRoomClick = ::navigateToReportRoom,
                 onDeclineInviteAndBlockUser = ::navigateToDeclineInviteAndBlockUser,
                 modifier = modifier,
+                calendarContent = { calendarRenderer().Render(it) },
                 servicesContent = { contentModifier, onHome ->
                     services.Render(contentModifier, callback::navigateToServiceLink, onHome)
                 },

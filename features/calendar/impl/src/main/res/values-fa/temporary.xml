@@ -1,0 +1,34 @@
+<resources>
+    <string name="screen_calendar_overview">برنامه روز</string>
+    <string name="screen_calendar_calendar">تقویم</string>
+    <string name="screen_calendar_events">رویدادها</string>
+    <string name="screen_calendar_today">امروز</string>
+    <string name="screen_calendar_holiday">تعطیل رسمی</string>
+    <string name="screen_calendar_occasions">مناسبت‌های روز</string>
+    <string name="screen_calendar_daily">رویدادهای روز</string>
+    <string name="screen_calendar_empty">برای این روز رویدادی ثبت نشده است.</string>
+    <string name="screen_calendar_organizer">برگزارکننده</string>
+    <string name="screen_calendar_invitee">دعوت‌شده</string>
+    <string name="screen_calendar_completed">انجام‌شده</string>
+    <string name="screen_calendar_cancelled">لغوشده</string>
+    <string name="screen_calendar_repeat">تکرارشونده</string>
+    <string name="screen_calendar_all_day">تمام‌روز</string>
+    <string name="action_calendar_retry">تلاش دوباره</string>
+    <string name="error_calendar_auth">ورود به تقویم ممکن نشد.</string>
+    <string name="error_calendar_network">اتصال برقرار نشد. اینترنت را بررسی کنید.</string>
+    <string name="error_calendar_business">درخواست تقویم پذیرفته نشد.</string>
+    <string name="error_calendar_forbidden">به این تقویم دسترسی ندارید.</string>
+    <string name="error_calendar_server">دریافت اطلاعات تقویم ممکن نشد.</string>
+    <string name="screen_calendar_starts">شروع</string>
+    <string name="screen_calendar_continues">ادامه دارد</string>
+    <string name="screen_calendar_ends">پایان</string>
+    <string name="screen_calendar_midnight">تا نیمه‌شب</string>
+    <string name="error_calendar_partial">بخشی از اطلاعات این روز دریافت نشد.</string>
+    <string name="a11y_calendar_completion">وضعیت انجام %1$s</string>
+    <string name="a11y_calendar_one">یک شرکت‌کننده</string>
+    <string name="a11y_calendar_group">%1$s شرکت‌کننده</string>
+    <string name="a11y_calendar_unknown">اطلاعات شرکت‌کنندگان در دسترس نیست</string>
+    <string name="error_calendar_completion">وضعیت انجام تغییر نکرد. دوباره تلاش کنید.</string>
+    <string name="a11y_calendar_occasions">نمایش مناسبت‌ها</string>
+    <string name="action_calendar_close">بستن</string>
+</resources>

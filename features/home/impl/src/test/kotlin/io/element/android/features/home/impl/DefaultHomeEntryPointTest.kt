@@ -43,6 +43,7 @@ class DefaultHomeEntryPointTest : RobolectricTest() {
                 leaveRoomRenderer = { _, _, _ -> lambdaError() },
                 sessionCoroutineScope = backgroundScope,
                 servicesFactory = { lambdaError() },
+                calendarRenderer = { lambdaError() },
             )
         }
         val callback = object : HomeEntryPoint.Callback {
