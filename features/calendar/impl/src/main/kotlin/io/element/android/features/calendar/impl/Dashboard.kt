@@ -100,6 +100,8 @@ private fun JsonObject.date(name: String): LocalDate? {
     }
 }
 
+internal fun JsonObject.bucketDate() = date("date")
+
 private val hex = Regex("[a-fA-F0-9]{6}")
 private fun JsonObject.color() = sequenceOf("color", "backgroundColor").mapNotNull { text(it)?.removePrefix("#") }
     .firstOrNull(hex::matches)?.toInt(16)?.or(0xff000000.toInt())
@@ -118,7 +120,7 @@ internal fun List<JsonObject>.dashboard(range: ClosedRange<LocalDate>, identity:
     val events = mutableMapOf<LocalDate, MutableMap<String, Meeting>>()
     var unknownDate = false
     for (row in this) {
-        val date = row.date("date")
+        val date = row.bucketDate()
         if (date == null) {
             unknownDate = true
             continue

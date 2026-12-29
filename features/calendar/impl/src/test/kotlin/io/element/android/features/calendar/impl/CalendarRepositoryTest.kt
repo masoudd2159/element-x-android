@@ -22,6 +22,8 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TestTimeSource
 
 internal class FakeApi : CalendarApi {
     val logins = AtomicInteger()
@@ -173,5 +175,193 @@ class CalendarRepositoryTest {
             assertThat(runCatching { scoped.load(week, false) }.exceptionOrNull()).isInstanceOf(AuthenticationFailure::class.java)
             assertThat(scoped.cached(week)).isNull()
         }
+    }
+
+    private fun response(range: ClosedRange<LocalDate>, on: LocalDate? = null, title: String = "Meeting"): Envelope {
+        val rows = range.days().joinToString { day ->
+            val event = if (day == on) """{"id":"series","subject":"$title","recurrence":{"type":2}}""" else ""
+            """{"date":"$day","events":[$event]}"""
+        }
+        return Json.decodeFromString("""{"isSuccess":true,"data":[$rows]}""")
+    }
+
+    @Test
+    fun partialWeekCannotRefreshOrReplaceGrid() = runBlocking {
+        val grid = week.start..week.endInclusive.plusWeeks(5)
+        api.respond = { _, _, _ -> Json.decodeFromString(SAMPLE_WEEK) }
+        repository.load(week, false)
+        assertThat(repository.isFresh(grid)).isFalse()
+        assertThat(repository.cached(grid)).isNull()
+        repository.load(grid, false)
+        assertThat(repository.cachedHolidays()).contains(date)
+        api.respond = { _, _, _ -> Envelope(true, JsonArray(emptyList())) }
+        repository.load(week, true)
+        assertThat(repository.isFresh(grid)).isFalse()
+        assertThat(repository.cached(grid)).isNull()
+        assertThat(repository.cachedHolidays()).doesNotContain(date)
+        assertThat(repository.load(grid, false)).isEmpty()
+        assertThat(api.calls.get()).isEqualTo(4)
+    }
+
+    @Test
+    fun coveringRangeExpiresOnItsOwnClock() = runBlocking {
+        val time = TestTimeSource()
+        val repo = CalendarRepository("@a:example.test", api, {}, time) { "fixture" }
+        val grid = week.start..date.plusWeeks(4)
+        api.respond = { _, from, to -> response(LocalDate.parse(from)..LocalDate.parse(to), date) }
+        repo.load(grid, false)
+        assertThat(repo.load(date..date, false).keys).containsExactly(date)
+        assertThat(repo.load(week, false).keys).containsExactlyElementsIn(week.days())
+        assertThat(api.calls.get()).isEqualTo(1)
+        time += 4.minutes
+        repo.load(date..date, true)
+        time += 1.minutes
+        assertThat(repo.isFresh(grid)).isFalse()
+        assertThat(repo.isFresh(date..date)).isTrue()
+        assertThat(api.calls.get()).isEqualTo(2)
+    }
+
+    @Test
+    fun removalInvalidatesWiderSnapshotAndMoveLoadsOnlyNewOccurrence() = runBlocking {
+        var on = date
+        api.respond = { _, from, to -> response(LocalDate.parse(from)..LocalDate.parse(to), on) }
+        val original = repository.load(week, false).getValue(date).events.single()
+        on = date.minusDays(1)
+        assertThat(repository.load(date..date, true).getValue(date).events).isEmpty()
+        assertThat(repository.cached(week)).isNull()
+        val moved = repository.load(week, false).values.flatMap { it.events }.single()
+        assertThat(moved.eventId).isEqualTo(original.eventId)
+        assertThat(moved.key).isNotEqualTo(original.key)
+        assertThat(moved.occurrence).isEqualTo(on)
+    }
+
+    @Test
+    fun missingAndInvalidBucketsRetainKnownEventWithoutRenewingFreshness() = runBlocking {
+        api.respond = { _, _, _ -> response(week, date) }
+        val original = repository.load(week, false).getValue(date)
+        api.respond = { _, _, _ -> response(week.start..date.minusDays(1)) }
+        val partial = repository.load(week, true).getValue(date)
+        assertThat(partial.events).isEqualTo(original.events)
+        assertThat(partial.incomplete).isTrue()
+        assertThat(repository.isFresh(week)).isFalse()
+        api.respond = { _, _, _ ->
+            Json.decodeFromString("""{"isSuccess":true,"data":[{"date":"$date","events":[{"id":"bad"}],"isHoliday":true}]}""")
+        }
+        val invalid = repository.load(date..date, true).getValue(date)
+        assertThat(invalid.events).isEqualTo(original.events)
+        assertThat(invalid.incomplete).isTrue()
+    }
+
+    private suspend fun refreshRows(rows: String, range: ClosedRange<LocalDate> = date..date): Dashboard {
+        api.respond = { _, _, _ -> Json.decodeFromString("""{"isSuccess":true,"data":[$rows]}""") }
+        return repository.load(range, true)
+    }
+
+    @Test
+    fun mixedRefreshUpdatesAnEmptyCoveredDayWithoutKeepingTheGridFresh() = runBlocking {
+        api.respond = { _, _, _ -> response(week) }
+        repository.load(week, false)
+        val mixed = """{"date":"$date","events":[{"id":"new","subject":"Added"},null],"isHoliday":true,"occasions":[{"occasion":"A"}]}"""
+        val day = refreshRows(mixed).getValue(date)
+        assertThat(day.events.single().title).isEqualTo("Added")
+        assertThat(day.holiday).isTrue()
+        assertThat(day.occasions).containsExactly("A")
+        assertThat(day.incomplete).isTrue()
+        assertThat(repository.cached(date..date)?.get(date)).isEqualTo(day)
+        assertThat(repository.isFresh(date..date)).isFalse()
+        assertThat(repository.isFresh(week)).isFalse()
+        assertThat(repository.cached(week)).isNull()
+        api.respond = { _, _, _ -> response(date..date) }
+        assertThat(repository.load(date..date, false).getValue(date).events).isEmpty()
+        assertThat(api.calls.get()).isEqualTo(3)
+    }
+
+    @Test
+    fun mixedRefreshReplacesOnlyMatchingOccurrencesAndPreservesMetadata() = runBlocking {
+        fun series(hour: Int, title: String) =
+            """{"id":"s","recurrence":{"type":2},"subject":"$title","startTime":"${hour}:00","endTime":"${hour}:30"}"""
+        val old = series(10, "Old")
+        val other = series(12, "Other")
+        refreshRows("""{"date":"$date","events":[$old,$other],"isHoliday":true,"occasions":[{"occasion":"A"}]}""")
+        val updated = series(10, "Updated")
+        val added = series(11, "Added")
+        val mixed = """{"date":"$date","events":[$updated,$added,$added,{}],"occasions":[{"occasion":"B"}]}"""
+        repeat(2) {
+            val day = refreshRows(mixed).getValue(date)
+            assertThat(day.events.map { it.title }).containsExactly("Updated", "Added", "Other").inOrder()
+            assertThat(day.occasions).containsExactly("A", "B")
+            assertThat(day.holiday).isTrue()
+            assertThat(day.incomplete).isTrue()
+        }
+        val empty = refreshRows("""{"date":"$date","events":[]}""").getValue(date)
+        assertThat(empty).isEqualTo(Day(false, emptyList(), emptyList()))
+    }
+
+    @Test
+    fun rescheduledSingleDoesNotLeaveGhostSegmentsInMissingBuckets() = runBlocking {
+        val first = date.minusDays(1)
+        val span = """{"id":"one","subject":"Before","date":"$first","end":"$date","startTime":"22:00","endTime":"09:00"}"""
+        val range = first..date
+        refreshRows("""{"date":"$first","events":[$span]},{"date":"$date","events":[]}""", range)
+        val moved = """{"id":"one","subject":"After","startTime":"10:00","endTime":"11:00"}"""
+        val result = refreshRows("""{"date":"$date","events":[$moved,{}]}""", range)
+        assertThat(result.getValue(first).events).isEmpty()
+        assertThat(result.getValue(first).incomplete).isTrue()
+        assertThat(result.getValue(date).events.single().title).isEqualTo("After")
+        val later = moved.replace("10:00", "10:15")
+        assertThat(refreshRows("""{"date":"$date","events":[$later,{}]}""").getValue(date).events.single().start.toString()).isEqualTo("10:15")
+    }
+
+    @Test
+    fun unassignableRowCannotConfirmDeletionOrRefreshTheDay() = runBlocking {
+        val old = refreshRows("""{"date":"$date","events":[{"id":"one","subject":"Known"}]}""").getValue(date)
+        val rows = """{"date":"$date","events":[]},{"date":"invalid","events":[]}"""
+        val result = refreshRows(rows).getValue(date)
+        assertThat(result).isEqualTo(old.copy(incomplete = true))
+        assertThat(repository.isFresh(date..date)).isFalse()
+    }
+
+    @Test
+    fun lateDayCannotOverwriteNewerWeek() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.respond = { _, from, to ->
+            if (from == to) {
+                entered.complete(Unit)
+                release.await()
+                response(date..date, date, "Older")
+            } else {
+                response(week, date, "Newer")
+            }
+        }
+        val late = async { repository.load(date..date, true) }
+        withTimeout(5000) { entered.await() }
+        repository.load(week, true)
+        release.complete(Unit)
+        assertThat(late.await().getValue(date).events.single().title).isEqualTo("Newer")
+        assertThat(repository.cached(week)?.get(date)?.events?.single()?.title).isEqualTo("Newer")
+        assertThat(api.calls.get()).isEqualTo(2)
+    }
+
+    @Test
+    fun lateGridMustReloadAfterNewerDayRemovedMeeting() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.respond = { _, from, to ->
+            if (api.calls.get() == 1) {
+                entered.complete(Unit)
+                release.await()
+                response(week, date)
+            } else {
+                response(LocalDate.parse(from)..LocalDate.parse(to))
+            }
+        }
+        val grid = async { repository.load(week, false) }
+        withTimeout(5000) { entered.await() }
+        repository.load(date..date, true)
+        release.complete(Unit)
+        assertThat(withTimeout(5000) { grid.await() }.getValue(date).events).isEmpty()
+        assertThat(repository.cached(date..date)?.get(date)?.events).isEmpty()
+        assertThat(api.calls.get()).isEqualTo(3)
     }
 }

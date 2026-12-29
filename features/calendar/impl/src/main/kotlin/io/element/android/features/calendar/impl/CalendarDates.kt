@@ -43,6 +43,58 @@ internal class CalendarDates(locale: Locale) {
         return LocalDate.ofEpochDay((jalali[Calendar.JULIAN_DAY] - epoch).toLong())
     }
 
+    fun month(date: LocalDate): PersianMonth {
+        jalali.clear()
+        jalali[Calendar.JULIAN_DAY] = epoch + date.toEpochDay().toInt()
+        val year = jalali[Calendar.YEAR]
+        val number = jalali[Calendar.MONTH] + 1
+        return month(year, number)
+    }
+
+    fun month(year: Int, number: Int): PersianMonth {
+        val first = fromPersian(year, number, 1)
+        val next = if (number == 12) fromPersian(year + 1, 1, 1) else fromPersian(year, number + 1, 1)
+        return PersianMonth(year, number, first, next.minusDays(1))
+    }
+
+    fun shift(date: LocalDate, months: Int, preferred: Int): LocalDate {
+        val current = month(date)
+        val offset = current.number - 1 + months
+        return month(current.year + Math.floorDiv(offset, 12), Math.floorMod(offset, 12) + 1).at(preferred)
+    }
+
+    fun monthTitle(date: LocalDate) = format(date, "MMMM y")
+    fun monthName(date: LocalDate) = format(date, "MMMM")
+    fun year(date: LocalDate) = format(date, "y")
+    fun full(date: LocalDate) = format(date, "d MMMM y")
+
+    fun titles(date: LocalDate, mode: CalendarMode, range: ClosedRange<LocalDate>?, rangeFormat: String): List<String> {
+        return when (mode) {
+            CalendarMode.Year -> listOf(year(date))
+            CalendarMode.Month -> listOf(monthTitle(date), format(date, "M/y"))
+            CalendarMode.Day -> listOf(full(date), format(date, "d/M/y"), short(date))
+            else -> {
+                val first = checkNotNull(range).start
+                val last = range.endInclusive
+                val crossYear = year(first) != year(last)
+                val sameMonth = monthTitle(first) == monthTitle(last)
+                val start = when {
+                    crossYear -> full(first)
+                    sameMonth -> day(first)
+                    else -> short(first)
+                }
+                val pattern = if (crossYear) "d/M/yy" else "d/M"
+                listOf(
+                    rangeFormat.format(start, full(last)),
+                    if (crossYear) "${short(first)}–${short(last)}" else rangeFormat.format(start, short(last)),
+                    if (sameMonth) "${day(first)}–${short(last)}" else "${format(first, pattern)}–${format(last, pattern)}",
+                    "${format(first, "d/M")}–${format(last, "d/M")}",
+                    "${day(first)}–${day(last)}",
+                )
+            }
+        }
+    }
+
     private fun format(date: LocalDate, pattern: String, system: String = "persian"): String {
         val format = formats.getOrPut(system to pattern) { SimpleDateFormat(pattern, base.setKeywordValue("calendar", system)) }
         val calendar = format.calendar
@@ -53,8 +105,20 @@ internal class CalendarDates(locale: Locale) {
     }
 
     fun header(date: LocalDate) = format(date, if (persian) "EEEE، d MMMM y" else "EEEE, d MMMM y")
-    fun secondary(date: LocalDate) = format(date, "d MMMM y", "gregorian") + "   /   " + format(date, "d MMMM y", "islamic-civil")
+    fun hijri(date: LocalDate) = format(date, "d MMMM y", "islamic-civil")
+    fun gregorian(date: LocalDate) = format(date, "d MMMM y", "gregorian")
+    fun secondary(date: LocalDate) = gregorian(date) + "   /   " + hijri(date)
     fun day(date: LocalDate) = format(date, "d")
     fun short(date: LocalDate) = format(date, "d MMM")
-    fun weekday(date: LocalDate) = format(date, "EEEE").take(if (persian) 1 else 2)
+    fun weekdayName(date: LocalDate) = format(date, "EEEE")
+    fun weekday(date: LocalDate) = weekdayName(date).take(if (persian) 1 else 2)
 }
+
+internal data class PersianMonth(val year: Int, val number: Int, val first: LocalDate, val last: LocalDate) {
+    val grid = first.week().start..last.week().endInclusive
+    val length = (last.toEpochDay() - first.toEpochDay()).toInt() + 1
+    fun at(day: Int): LocalDate = first.plusDays(day.coerceIn(1, length) - 1L)
+    fun numberOf(date: LocalDate) = (date.toEpochDay() - first.toEpochDay()).toInt() + 1
+}
+
+internal fun ClosedRange<LocalDate>.days() = (start.toEpochDay()..endInclusive.toEpochDay()).map(LocalDate::ofEpochDay)

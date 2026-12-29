@@ -60,4 +60,62 @@ class CalendarDatesTest : RobolectricTest() {
         val start = date.week().start
         assertThat((0L..6L).joinToString("") { fa.weekday(start.plusDays(it)) }).isEqualTo("شیدسچپج")
     }
+
+    @Test
+    fun gridsAndPreferredDay() {
+        val dates = CalendarDates(Locale.UK)
+        assertThat(dates.month(1402, 12).length).isEqualTo(29)
+        assertThat(dates.month(1403, 12).length).isEqualTo(30)
+        val grid = dates.month(1404, 1).grid
+        assertThat(grid.start).isEqualTo(dates.fromPersian(1403, 12, 25))
+        assertThat(grid.endInclusive).isEqualTo(dates.fromPersian(1404, 2, 5))
+        assertThat(grid.days()).hasSize(42)
+        val anchor = dates.fromPersian(1404, 6, 31)
+        val selection = CalendarSelection().apply { calendar = true }
+        selection.page(1, anchor)
+        assertThat(selection.date).isEqualTo(dates.fromPersian(1404, 7, 30))
+        selection.page(-1, anchor)
+        assertThat(selection.date).isEqualTo(anchor)
+        selection.mode = CalendarMode.Year
+        val leap = dates.fromPersian(1403, 12, 30)
+        selection.select(leap)
+        selection.page(1, anchor)
+        assertThat(selection.date).isEqualTo(dates.fromPersian(1404, 12, 29))
+        selection.page(-1, anchor)
+        assertThat(selection.date).isEqualTo(leap)
+    }
+
+    @Test
+    fun sharedSelectionAndVisibleRanges() {
+        val nowruz = LocalDate.parse("2025-03-21")
+        val selection = CalendarSelection()
+        selection.select(nowruz)
+        selection.calendar = true
+        assertThat(selection.mode).isEqualTo(CalendarMode.Month)
+        assertThat(selection.range(nowruz)?.days()).hasSize(42)
+        selection.mode = CalendarMode.Year
+        assertThat(selection.range(nowruz)).isNull()
+        selection.mode = CalendarMode.Three
+        assertThat(selection.range(nowruz)).isEqualTo(nowruz.minusDays(1)..nowruz.plusDays(1))
+        selection.calendar = false
+        assertThat(selection.range(nowruz)).isEqualTo(nowruz.minusDays(6)..nowruz)
+        selection.calendar = true
+        assertThat(selection.mode).isEqualTo(CalendarMode.Three)
+        assertThat(selection.date).isEqualTo(nowruz)
+        selection.page(-1, nowruz)
+        assertThat(selection.date).isEqualTo(nowruz.minusDays(3))
+    }
+
+    @Test
+    fun persianRangeTitlesAcrossMonthsAndYears() {
+        val dates = CalendarDates(Locale.forLanguageTag("fa"))
+        val day = dates.fromPersian(1405, 10, 8)
+        fun title(anchor: LocalDate): String {
+            val range = anchor.minusDays(1)..anchor.plusDays(1)
+            return dates.titles(anchor, CalendarMode.Three, range, "%1\$s تا %2\$s").first()
+        }
+        assertThat(title(day)).isEqualTo("۷ تا ۹ دی ۱۴۰۵")
+        assertThat(title(dates.fromPersian(1405, 10, 1))).isEqualTo("۳۰ آذر تا ۲ دی ۱۴۰۵")
+        assertThat(title(dates.fromPersian(1404, 1, 1))).isEqualTo("۳۰ اسفند ۱۴۰۳ تا ۲ فروردین ۱۴۰۴")
+    }
 }

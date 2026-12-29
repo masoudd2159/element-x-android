@@ -60,6 +60,18 @@ internal class CalendarDashboardStatePreviewParam : PreviewParameterProvider<Cal
         loaded(day.copy(incomplete = true)),
         loaded(day).copy(pending = setOf(event.eventId)),
         loaded(day).copy(failed = setOf(event.eventId)),
+    ) + CalendarMode.entries.asSequence().map { mode ->
+        val selection = CalendarSelection().apply {
+            calendar = true
+            this.mode = mode
+        }
+        loaded(day).copy(mode = mode, range = selection.range(date), minute = 555f)
+    } + sequenceOf(
+        loaded(day.copy(events = listOf(
+            event.copy(key = "all", eventId = "all", title = "همایش سالانه", start = null, finish = null, completed = false),
+            event,
+            event.copy(key = "repeat", eventId = "repeat", recurring = true, participantCount = 8, completed = false, type = null),
+        ))),
     )
 }
 

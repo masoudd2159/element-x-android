@@ -10,18 +10,19 @@ package io.element.android.features.calendar.impl
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,28 +39,31 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.element.android.compound.theme.ElementTheme
@@ -69,13 +72,20 @@ import io.element.android.compound.tokens.generated.compoundColorsLight
 import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
 import io.element.android.libraries.designsystem.theme.components.Icon
+import io.element.android.libraries.designsystem.theme.components.ModalBottomSheet
 import io.element.android.libraries.designsystem.theme.components.Text
-import io.element.android.libraries.designsystem.theme.components.TextButton
 import java.time.LocalDate
 import java.time.LocalTime
 
 @Composable
 internal fun CalendarDashboardView(state: CalendarDashboardState, modifier: Modifier = Modifier) {
+    CompositionLocalProvider(LocalRippleConfiguration provides null) {
+        CalendarContent(state, modifier)
+    }
+}
+
+@Composable
+private fun CalendarContent(state: CalendarDashboardState, modifier: Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     val dates = remember(locale) { CalendarDates(locale) }
     val day = state.dashboard?.get(state.date)
@@ -83,18 +93,17 @@ internal fun CalendarDashboardView(state: CalendarDashboardState, modifier: Modi
         val scale = LocalDensity.current.fontScale
         val compact = maxHeight < 480.dp || scale > 1.3f
         val short = maxHeight < 280.dp * scale.coerceIn(1f, 1.8f)
-        if (short && maxWidth >= 660.dp && maxHeight >= 205.dp * scale.coerceAtLeast(1f)) {
-            Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f)) { FixedCalendar(state, dates, day, compact = true) }
-                Column(Modifier.weight(1f)) { EventList(state, dates, day, compact = true) }
-            }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                if (short) {
-                    CondensedWeek(state, dates, day)
-                } else {
-                    FixedCalendar(state, dates, day, compact)
+        Column(Modifier.fillMaxSize()) {
+            CalendarTabs(state, compact)
+            if (state.mode != null) {
+                CalendarBrowser(state, dates)
+            } else if (short && this@BoxWithConstraints.maxWidth >= 660.dp && this@BoxWithConstraints.maxHeight >= 240.dp * scale.coerceAtLeast(1f)) {
+                Row(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f)) { FixedCalendar(state, dates, day, compact = true) }
+                    Column(Modifier.weight(1f)) { EventList(state, dates, day, compact = true) }
                 }
+            } else {
+                if (short) CondensedWeek(state, dates, day) else FixedCalendar(state, dates, day, compact)
                 EventList(state, dates, day, compact)
             }
         }
@@ -118,9 +127,9 @@ private fun CondensedWeek(state: CalendarDashboardState, dates: CalendarDates, d
             key(state.date.week()) { WeekSelector(state, dates, true) }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            TextButton(dates.short(state.date), { expanded = true })
+            CalendarAction(dates.short(state.date), { expanded = true })
             if (day?.holiday == true || !day?.occasions.isNullOrEmpty()) {
-                val title = if (day?.holiday == true) R.string.screen_calendar_holiday else R.string.screen_calendar_occasions
+                val title = if (day.holiday) R.string.screen_calendar_holiday else R.string.screen_calendar_occasions
                 Icon(stringResource(title), Modifier.size(18.dp), colors.iconWarningPrimary, imageVector = CompoundIcons.Calendar())
             }
         }
@@ -135,14 +144,23 @@ private fun CondensedWeek(state: CalendarDashboardState, dates: CalendarDates, d
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ColumnScope.EventList(state: CalendarDashboardState, dates: CalendarDates, day: Day?, compact: Boolean) {
+internal fun ColumnScope.EventList(
+    state: CalendarDashboardState,
+    dates: CalendarDates,
+    day: Day?,
+    compact: Boolean,
+    prefix: (@Composable () -> Unit)? = null,
+    open: ((Meeting) -> Unit)? = null,
+) {
     val events = day?.events.orEmpty()
-    // Reserve only the space needed by the widest count on this day, shared across rows.
-    val maxParticipants = remember(events) { events.maxOfOrNull { it.participantCount ?: 0 } ?: 0 }
+    val overview = state.mode == null
+    val maxParticipants = if (overview) 0 else remember(events) { events.maxOfOrNull { it.participantCount ?: 0 } ?: 0 }
+    val timeWidth = if (overview) dashboardTimeWidth(dates) else 0.dp
+    var summaryKey by remember(state.date, overview) { mutableStateOf<String?>(null) }
     val colors = ElementTheme.colors
     val fonts = ElementTheme.typography
     val refresh = { state.eventSink(CalendarDashboardEvent.Refresh) }
-    if (state.dashboard != null) {
+    if (state.mode == null && state.dashboard != null) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.screen_calendar_daily),
@@ -154,12 +172,13 @@ private fun ColumnScope.EventList(state: CalendarDashboardState, dates: Calendar
     }
     PullToRefreshBox(state.loading && state.dashboard != null, refresh, Modifier.weight(1f).fillMaxWidth()) {
         key(state.date) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 80.dp)) {
+                if (prefix != null) item { prefix() }
                 state.error?.let { error ->
                     item {
                         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(state.reason ?: stringResource(error), color = colors.textCriticalPrimary)
-                            TextButton(stringResource(R.string.action_calendar_retry), refresh)
+                            CalendarAction(stringResource(R.string.action_calendar_retry), refresh)
                         }
                     }
                 }
@@ -180,8 +199,37 @@ private fun ColumnScope.EventList(state: CalendarDashboardState, dates: Calendar
                     }
                 }
                 items(events, key = { it.key }) { event ->
-                    MeetingRow(event, state.date, dates, maxParticipants, event.eventId in state.pending, event.eventId in state.failed) {
-                        state.eventSink(CalendarDashboardEvent.Toggle(event))
+                    val pending = event.eventId in state.pending
+                    val failed = event.eventId in state.failed
+                    val toggle = { state.eventSink(CalendarDashboardEvent.Toggle(event)) }
+                    if (overview) {
+                        DashboardMeetingRow(event, state.date, dates, timeWidth, pending, failed, open = { summaryKey = event.key }, toggle = toggle)
+                    } else {
+                        MeetingRow(event, state.date, dates, maxParticipants, pending, failed, open, toggle)
+                    }
+                }
+            }
+        }
+    }
+    if (summaryKey != null) {
+        val selected by rememberUpdatedState(events.firstOrNull { it.key == summaryKey })
+        if (selected == null) {
+            LaunchedEffect(summaryKey) { summaryKey = null }
+        } else {
+            ModalBottomSheet(
+                onDismissRequest = { summaryKey = null },
+                scrollable = false,
+                sheetState = rememberBottomSheetState(
+                    initialValue = SheetValue.Hidden,
+                    enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+                ),
+                containerColor = colors.bgCanvasDefault,
+            ) {
+                selected?.let { meeting ->
+                    EventSummary(meeting, dates) {
+                        summaryKey = null
+                        state.eventSink(CalendarDashboardEvent.OpenDay(state.date))
+                        state.eventSink(CalendarDashboardEvent.Tab(true))
                     }
                 }
             }
@@ -190,39 +238,85 @@ private fun ColumnScope.EventList(state: CalendarDashboardState, dates: Calendar
 }
 
 @Composable
+private fun dashboardTimeWidth(dates: CalendarDates): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = ElementTheme.typography.fontBodySmMedium
+    val allDay = stringResource(R.string.screen_calendar_all_day)
+    val density = LocalDensity.current
+    return remember(dates, measurer, style, allDay, density) {
+        // Keep the colour bars aligned, including for proportional Persian numerals.
+        val times = (0..9).map { dates.digits("$it$it:$it$it") }
+        val pixels = (times + allDay).maxOf { measurer.measure(it, style, softWrap = false).size.width }
+        with(density) { pixels.toDp() }
+    }
+}
+
+@Composable
+private fun DashboardMeetingRow(
+    event: Meeting,
+    date: LocalDate,
+    dates: CalendarDates,
+    timeWidth: Dp,
+    pending: Boolean,
+    failed: Boolean,
+    open: () -> Unit,
+    toggle: () -> Unit,
+) {
+    val colors = ElementTheme.colors
+    val fonts = ElementTheme.typography
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).calendarClick(onClick = open).heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.width(timeWidth)) {
+                val block = event.clip(date)
+                if (event.allDay || (block?.start == 0f && block.end == 1440f)) {
+                    Text(stringResource(R.string.screen_calendar_all_day), style = fonts.fontBodySmMedium)
+                } else {
+                    val start = if (block?.start == 0f) "00:00" else event.start.toString().take(5)
+                    val finish = if (block?.end == 1440f) "24:00" else event.finish.toString().take(5)
+                    Text(dates.digits(start), style = fonts.fontBodySmMedium)
+                    Text(dates.digits(finish), style = fonts.fontBodyXsRegular, color = colors.textSecondary)
+                }
+            }
+            Spacer(Modifier.size(4.dp, 44.dp).background(event.color?.let { Color(it) } ?: colors.bgAccentRest, CircleShape))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    event.title,
+                    style = fonts.fontBodyMdMedium,
+                    color = if (event.canceled) colors.textCriticalPrimary else colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                event.type?.let {
+                    Text(it, style = fonts.fontBodySmRegular, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (failed) {
+                    Text(stringResource(R.string.error_calendar_completion), style = fonts.fontBodySmRegular, color = colors.textCriticalPrimary)
+                }
+            }
+        }
+        CompletionControl(event, pending, toggle)
+    }
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+}
+
+@Composable
 private fun CalendarHeader(state: CalendarDashboardState, dates: CalendarDates, compact: Boolean) {
     val colors = ElementTheme.colors
     val fonts = ElementTheme.typography
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val labels = listOf(R.string.screen_calendar_overview, R.string.screen_calendar_calendar, R.string.screen_calendar_events)
-            labels.forEachIndexed { index, label ->
-                Column(
-                    Modifier.weight(1f).alpha(if (index == 0) 1f else 0.65f).semantics(mergeDescendants = true) {
-                        role = androidx.compose.ui.semantics.Role.Tab
-                        selected = index == 0
-                        if (index != 0) disabled()
-                    },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(label),
-                        Modifier.padding(vertical = if (compact) 3.dp else 12.dp),
-                        textAlign = TextAlign.Center,
-                        style = fonts.fontBodySmMedium,
-                        color = if (index == 0) colors.textActionAccent else colors.textSecondary,
-                    )
-                    if (index == 0) Spacer(Modifier.size(68.dp, 3.dp).background(colors.bgAccentRest, CircleShape))
-                }
-            }
-        }
-        HorizontalDivider()
         Row(Modifier.padding(start = 16.dp, top = if (compact) 0.dp else 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(dates.header(state.date), style = if (compact) fonts.fontBodySmMedium else fonts.fontHeadingSmMedium)
                 Text(dates.secondary(state.date), style = fonts.fontBodyXsRegular, color = colors.textSecondary)
             }
-            TextButton(stringResource(R.string.screen_calendar_today), { state.eventSink(CalendarDashboardEvent.Today) })
+            CalendarAction(stringResource(R.string.screen_calendar_today), { state.eventSink(CalendarDashboardEvent.Today) })
         }
     }
 }
@@ -232,25 +326,25 @@ private fun HeaderDialog(close: () -> Unit, content: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
-        confirmButton = { TextButton(stringResource(R.string.action_calendar_close), close) },
+        confirmButton = { CalendarAction(stringResource(R.string.action_calendar_close), close) },
     )
 }
 
 @Composable
-private fun OccasionDetails(day: Day) {
+internal fun OccasionDetails(day: Day) {
     if (day.holiday) Text(stringResource(R.string.screen_calendar_holiday))
     day.occasions.forEach { Text(it, Modifier.padding(vertical = 4.dp)) }
 }
 
 @Composable
-private fun Occasions(day: Day, compact: Boolean) {
+internal fun Occasions(day: Day, compact: Boolean) {
     var expanded by remember(day.occasions) { mutableStateOf(false) }
     val colors = ElementTheme.colors
     val title = if (day.holiday) R.string.screen_calendar_holiday else R.string.screen_calendar_occasions
     val action = stringResource(R.string.a11y_calendar_occasions)
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().background(colors.bgDecorative6, RoundedCornerShape(16.dp))
-            .clickable(onClickLabel = action) { expanded = true }.padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 12.dp),
+            .calendarClick(onClickLabel = action) { expanded = true }.padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -289,10 +383,8 @@ private fun WeekSelector(state: CalendarDashboardState, dates: CalendarDates, co
                     stringResource(R.string.screen_calendar_holiday).takeIf { holiday },
                 ).joinToString()
                 Column(
-                    Modifier.weight(1f).semantics { contentDescription = label }.selectable(
+                    Modifier.weight(1f).semantics { contentDescription = label }.calendarSelect(
                         selected = selected,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
                         onClick = { state.eventSink(CalendarDashboardEvent.Select(date)) },
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -322,13 +414,14 @@ private fun WeekSelector(state: CalendarDashboardState, dates: CalendarDates, co
 }
 
 @Composable
-private fun MeetingRow(
+internal fun MeetingRow(
     event: Meeting,
     day: LocalDate,
     dates: CalendarDates,
     maxParticipants: Int,
     pending: Boolean,
     failed: Boolean,
+    open: ((Meeting) -> Unit)?,
     toggle: () -> Unit,
 ) {
     val colors = ElementTheme.colors
@@ -345,7 +438,8 @@ private fun MeetingRow(
         if (event.occurrence != event.through) dates.short(event.occurrence) + " – " + dates.short(event.through) else null,
         if (event.finish == LocalTime.MIDNIGHT && event.visibleEnd == day && day < event.through) stringResource(R.string.screen_calendar_midnight) else null,
     )
-    Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    val row = if (open == null) Modifier else Modifier.calendarClick { open(event) }
+    Row(row.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.65f)
         val countWidth = maxParticipants.takeIf { it > 1 }?.let {
             minOf(22.dp, 7.dp * it.toString().length * scale) + 2.dp
@@ -374,7 +468,6 @@ private fun MeetingRow(
         val dividerStart = indicatorWidth + 6.dp
         val textStart = dividerStart + dividerWidth + 8.dp
         val density = LocalDensity.current
-        // Share row heights with the text so a wrapped title moves the participant indicator with its metadata.
         Box(Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)) {
             Spacer(
                 Modifier.align(Alignment.CenterStart).padding(start = dividerStart).width(dividerWidth).height(44.dp)
@@ -398,6 +491,8 @@ private fun MeetingRow(
                         Modifier.padding(start = textStart - indicatorWidth),
                         style = fonts.fontBodyMdMedium,
                         color = if (event.canceled) colors.textCriticalPrimary else colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Row {
@@ -461,7 +556,7 @@ private fun CompletionControl(event: Meeting, pending: Boolean, toggle: () -> Un
     val colors = ElementTheme.colors
     val label = stringResource(R.string.a11y_calendar_completion, event.title)
     Box(
-        Modifier.size(48.dp).semantics { contentDescription = label }.toggleable(
+        Modifier.size(48.dp).semantics { contentDescription = label }.calendarFocus().toggleable(
             value = event.completed,
             interactionSource = remember { MutableInteractionSource() },
             indication = null,

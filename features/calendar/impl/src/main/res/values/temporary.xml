@@ -31,4 +31,25 @@
     <string name="error_calendar_completion">Could not update completion. Try again.</string>
     <string name="a11y_calendar_occasions">Show occasions</string>
     <string name="action_calendar_close">Close</string>
+    <string name="screen_calendar_day">Day</string>
+    <string name="screen_calendar_three">Three days</string>
+    <string name="screen_calendar_week">Week</string>
+    <string name="screen_calendar_month">Month</string>
+    <string name="screen_calendar_year">Year</string>
+    <string name="screen_calendar_day_hint">One day by the hour</string>
+    <string name="screen_calendar_three_hint">Selected day and adjacent days</string>
+    <string name="screen_calendar_week_hint">Saturday to Friday</string>
+    <string name="screen_calendar_month_hint">Month and selected day’s events</string>
+    <string name="screen_calendar_year_hint">All twelve Persian months</string>
+    <string name="screen_calendar_mode">Calendar view</string>
+    <string name="a11y_calendar_previous">Previous period</string>
+    <string name="a11y_calendar_next">Next period</string>
+    <string name="a11y_calendar_refresh">Refresh calendar</string>
+    <string name="a11y_calendar_agenda">Show events for %1$s</string>
+    <string name="screen_calendar_count">Events · %1$s</string>
+    <string name="screen_calendar_more">+%1$s</string>
+    <string name="screen_calendar_pending">Not completed</string>
+    <string name="screen_calendar_loading">Loading events</string>
+    <string name="error_calendar_period">Some dates have incomplete data.</string>
+    <string name="screen_calendar_range">%1$s – %2$s</string>
 </resources>

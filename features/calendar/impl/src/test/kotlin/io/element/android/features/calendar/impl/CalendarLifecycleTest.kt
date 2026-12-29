@@ -53,11 +53,15 @@ class CalendarLifecycleTest {
         sessions.active.test {
             val original = awaitItem()
             original.selection.date = date
+            original.selection.calendar = true
+            original.selection.mode = CalendarMode.Three
             val repo = checkNotNull(original.repository)
             repo.load(week, false)
             store.updateData(session.copy(accessToken = "renewed"))
             val renewed = awaitItem()
             assertThat(renewed.selection.date).isEqualTo(date)
+            assertThat(renewed.selection.calendar).isTrue()
+            assertThat(renewed.selection.mode).isEqualTo(CalendarMode.Three)
             assertThat(repo.cached(week)).isNull()
             assertThat(runCatching { repo.load(week, false) }.exceptionOrNull()).isInstanceOf(AuthenticationFailure::class.java)
             checkNotNull(renewed.repository).load(week, false)
@@ -67,6 +71,8 @@ class CalendarLifecycleTest {
             store.updateData(session)
             val restored = awaitItem()
             assertThat(restored.selection.date).isNull()
+            assertThat(restored.selection.calendar).isFalse()
+            assertThat(restored.selection.mode).isEqualTo(CalendarMode.Month)
             assertThat(restored.repository?.cached(week)).isNull()
             store.removeSession(session.userId)
             assertThat(awaitItem().repository).isNull()

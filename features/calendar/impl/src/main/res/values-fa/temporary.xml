@@ -31,4 +31,25 @@
     <string name="error_calendar_completion">وضعیت انجام تغییر نکرد. دوباره تلاش کنید.</string>
     <string name="a11y_calendar_occasions">نمایش مناسبت‌ها</string>
     <string name="action_calendar_close">بستن</string>
+    <string name="screen_calendar_day">روزانه</string>
+    <string name="screen_calendar_three">سه‌روزه</string>
+    <string name="screen_calendar_week">هفتگی</string>
+    <string name="screen_calendar_month">ماهانه</string>
+    <string name="screen_calendar_year">سالانه</string>
+    <string name="screen_calendar_day_hint">برنامه ساعتی یک روز</string>
+    <string name="screen_calendar_three_hint">روز انتخابی و دو روز کناری</string>
+    <string name="screen_calendar_week_hint">از شنبه تا جمعه</string>
+    <string name="screen_calendar_month_hint">نمای ماه و برنامه روز انتخابی</string>
+    <string name="screen_calendar_year_hint">دوازده ماه سال شمسی</string>
+    <string name="screen_calendar_mode">نمای تقویم</string>
+    <string name="a11y_calendar_previous">بازه قبلی</string>
+    <string name="a11y_calendar_next">بازه بعدی</string>
+    <string name="a11y_calendar_refresh">به‌روزرسانی تقویم</string>
+    <string name="a11y_calendar_agenda">نمایش رویدادهای %1$s</string>
+    <string name="screen_calendar_count">تعداد رویدادها · %1$s</string>
+    <string name="screen_calendar_more">+%1$s</string>
+    <string name="screen_calendar_pending">انجام نشده</string>
+    <string name="screen_calendar_loading">در حال دریافت رویدادها</string>
+    <string name="error_calendar_period">اطلاعات برخی روزها ناقص است.</string>
+    <string name="screen_calendar_range">%1$s تا %2$s</string>
 </resources>

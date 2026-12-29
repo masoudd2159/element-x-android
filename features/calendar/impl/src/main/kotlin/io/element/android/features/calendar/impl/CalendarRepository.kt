@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import poopak.android.auth.PoopakJwtRepository
 import poopak.android.auth.httpsRoot
@@ -120,12 +121,20 @@ internal class CalendarRepository(
     private val freshness: Duration = 5.minutes,
     private val jwt: suspend () -> String,
 ) {
-    private class Cached(val dashboard: Dashboard, val loaded: TimeMark)
+    private class Cached(val dashboard: Dashboard, val loaded: TimeMark) {
+        val complete = dashboard.values.none { it.incomplete }
+    }
+
+    private class Read(val range: ClosedRange<LocalDate>) {
+        var superseded = false
+    }
+
     private val cache = LinkedHashMap<ClosedRange<LocalDate>, Cached>(8, 0.75f, true)
     private var generation: Generation? = Generation()
 
     private inner class Generation {
         val pending = mutableMapOf<ClosedRange<LocalDate>, Deferred<Dashboard>>()
+        val reads = mutableListOf<Read>()
         val writes = mutableMapOf<String, Job>()
         var revision = 0L
         private val authLock = Mutex()
@@ -195,25 +204,85 @@ internal class CalendarRepository(
             }
         }
 
-        suspend fun fetch(range: ClosedRange<LocalDate>): Dashboard {
+        suspend fun fetch(read: Read): Dashboard {
+            val range = read.range
             while (true) {
                 val before = synchronized(cache) { revision }
-                val (login, rows) = request { api.dashboard(it, range.start.toString(), range.endInclusive.toString()) }
+                val (login, envelope) = authenticated { api.dashboard(it, range.start.toString(), range.endInclusive.toString()) }
+                val rows = envelope.items()
                 val identity = CalendarIdentity.fromLogin(user, login.accessToken.orEmpty())
-                val result = rows.dashboard(range, identity, if (rows.needsTypes()) metadata() else emptyList())
+                val data = rows.dashboard(range, identity, if (rows.needsTypes()) metadata() else emptyList())
+                // An unassignable row may belong to any bucket. Only an explicit array
+                // in an identifiable bucket can confirm removals.
+                val confirmed = mutableSetOf<LocalDate>()
+                var malformed = rows.size != (envelope.data as JsonArray).size
+                for (row in rows) {
+                    val date = row.bucketDate()
+                    if (date == null) malformed = true else if (row["events"] is JsonArray) confirmed.add(date)
+                }
                 checkActive()
                 val context = currentCoroutineContext()
                 synchronized(cache) {
                     context.ensureActive()
                     if (generation !== this) throw AuthenticationFailure()
-                    // Discard reads started before a successful PUT, including weeks not cached yet.
+                    // A newer overlapping read won. Never publish this response, even after LRU eviction.
+                    if (read.superseded) {
+                        fresh(range)?.let { return it }
+                        reads.remove(read)
+                        reads.add(read)
+                        read.superseded = false
+                        return@synchronized
+                    }
                     if (before != revision) return@synchronized
-                    cache[range] = Cached(result, time.markNow())
-                    if (cache.size > 8) cache.remove(cache.keys.first())
+                    val result = reconcile(range, data, confirmed, malformed)
+                    reads.takeWhile { it !== read }.forEach { older ->
+                        if (older.range.overlaps(range)) older.superseded = true
+                    }
                     return result
                 }
             }
         }
+    }
+
+    private fun ClosedRange<LocalDate>.overlaps(other: ClosedRange<LocalDate>) = start <= other.endInclusive && other.start <= endInclusive
+
+    // Called under the cache lock. An empty successful array is the existing TMS empty-period
+    // response. In a non-empty response an omitted bucket is unknown, never proof of deletion.
+    private fun reconcile(range: ClosedRange<LocalDate>, data: Dashboard, confirmed: Set<LocalDate>, malformed: Boolean): Dashboard {
+        val authoritative = if (malformed) emptySet() else confirmed.filterTo(mutableSetOf()) { data[it]?.incomplete == false }
+        // A reschedule changes the start-based key. Only a non-series ID identifies a
+        // single event across dates. For a series, distinct occurrence keys must survive.
+        val incoming = data.values.flatMap { it.events }
+        val keys = incoming.mapTo(mutableSetOf()) { it.key }
+        val singles = incoming.filterNot { it.recurring }.mapTo(mutableSetOf()) { it.eventId }
+        val result = if (data.isEmpty()) emptyMap() else range.days().associateWith { date ->
+            if (date in authoritative) return@associateWith data.getValue(date)
+            val day = data[date] ?: Day(false, emptyList(), emptyList())
+            val previous = cache.entries.filter { date in it.key }
+                .minByOrNull { it.value.loaded.elapsedNow() }?.value?.dashboard?.get(date)
+                ?: return@associateWith day.copy(incomplete = true)
+            val retained = previous.events.filterNot { old ->
+                old.key in keys || (!old.recurring && old.eventId in singles) ||
+                    // A confirmed removal on another segment invalidates the old span.
+                    authoritative.any { it in old.occurrence..old.visibleEnd }
+            }
+            Day(
+                holiday = day.holiday || previous.holiday,
+                occasions = (day.occasions + previous.occasions).distinct(),
+                events = (day.events + retained).sortedBy { if (it.allDay) null else it.start },
+                incomplete = true,
+            )
+        }
+        // Discard the whole conflicting snapshot. A removed occurrence may have moved to
+        // another day, and a multiday edit may also change segments outside this range.
+        cache.entries.removeAll { (other, cached) ->
+            other.overlaps(range) && (maxOf(range.start, other.start)..minOf(range.endInclusive, other.endInclusive)).days().any { date ->
+                cached.dashboard[date] != result[date]
+            }
+        }
+        cache[range] = Cached(result, time.markNow())
+        if (cache.size > 8) cache.remove(cache.keys.first())
+        return result
     }
 
     private fun retire(expected: Generation? = null, close: Boolean = false, except: Job? = null) {
@@ -231,11 +300,32 @@ internal class CalendarRepository(
 
     fun invalidate() = retire()
 
-    fun cached(range: ClosedRange<LocalDate>) = synchronized(cache) { cache[range]?.dashboard }
-
-    fun isFresh(range: ClosedRange<LocalDate>) = synchronized(cache) {
-        cache[range]?.loaded?.elapsedNow()?.let { it < freshness } == true
+    fun cachedHolidays(): Set<LocalDate> = synchronized(cache) {
+        val holidays = mutableSetOf<LocalDate>()
+        cache.entries.sortedByDescending { it.value.loaded.elapsedNow() }.forEach { (range, cached) ->
+            holidays.removeAll { it in range }
+            cached.dashboard.forEach { (date, day) -> if (day.holiday) holidays.add(date) }
+        }
+        holidays
     }
+
+    private fun snapshot(range: ClosedRange<LocalDate>, freshOnly: Boolean = false): Dashboard? {
+        val key = cache.entries.asSequence()
+            .filter { (other, value) ->
+                range.start in other && range.endInclusive in other &&
+                    (value.complete || (!freshOnly && other == range)) &&
+                    (!freshOnly || value.loaded.elapsedNow() < freshness)
+            }
+            .minByOrNull { it.value.loaded.elapsedNow() }?.key ?: return null
+        val data = checkNotNull(cache[key]).dashboard
+        return if (key == range) data else data.filterKeys { it in range }
+    }
+
+    private fun fresh(range: ClosedRange<LocalDate>) = snapshot(range, freshOnly = true)
+
+    fun cached(range: ClosedRange<LocalDate>) = synchronized(cache) { snapshot(range) }
+
+    fun isFresh(range: ClosedRange<LocalDate>) = synchronized(cache) { fresh(range) != null }
 
     suspend fun toggle(event: Meeting) = coroutineScope {
         require(event.canToggle)
@@ -286,14 +376,19 @@ internal class CalendarRepository(
         try {
             owner.checkActive()
             return supervisorScope {
-                val task = async(Dispatchers.Default, start = CoroutineStart.LAZY) { owner.fetch(range) }
+                val read = Read(range)
+                val task = async(Dispatchers.Default, start = CoroutineStart.LAZY) { owner.fetch(read) }
                 val shared = synchronized(cache) {
                     if (generation !== owner) throw AuthenticationFailure()
-                    if (!refresh && isFresh(range)) {
+                    val hit = if (refresh) null else fresh(range)
+                    if (hit != null) {
                         task.cancel()
-                        return@supervisorScope checkNotNull(cache[range]).dashboard
+                        return@supervisorScope hit
                     }
-                    owner.pending[range]?.takeUnless { it.isCancelled } ?: task.also { owner.pending[range] = it }
+                    owner.pending[range]?.takeUnless { it.isCancelled } ?: task.also {
+                        owner.reads.add(read)
+                        owner.pending[range] = it
+                    }
                 }
                 if (shared !== task) task.cancel()
                 try {
@@ -304,7 +399,10 @@ internal class CalendarRepository(
                     // A departing originator cancelled its child. A live waiter can take over.
                     load(range, refresh)
                 } finally {
-                    synchronized(cache) { owner.pending.remove(range, task) }
+                    synchronized(cache) {
+                        owner.reads.remove(read)
+                        owner.pending.remove(range, task)
+                    }
                 }
             }
         } catch (e: AuthenticationFailure) {

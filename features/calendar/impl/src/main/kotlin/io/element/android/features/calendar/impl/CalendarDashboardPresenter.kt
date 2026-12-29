@@ -31,6 +31,7 @@ import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -39,11 +40,17 @@ import poopak.android.brandconfig.BrandFeatureConfig
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.time.Clock
 
 internal sealed interface CalendarDashboardEvent {
     data class Select(val date: LocalDate) : CalendarDashboardEvent
     data class Toggle(val event: Meeting) : CalendarDashboardEvent
+    data class Tab(val calendar: Boolean) : CalendarDashboardEvent
+    data class Mode(val mode: CalendarMode) : CalendarDashboardEvent
+    data class Page(val delta: Int) : CalendarDashboardEvent
+    data class Month(val month: PersianMonth) : CalendarDashboardEvent
+    data class OpenDay(val date: LocalDate) : CalendarDashboardEvent
     data object Today : CalendarDashboardEvent
     data object Refresh : CalendarDashboardEvent
 }
@@ -57,12 +64,14 @@ internal data class CalendarDashboardState(
     val reason: String? = null,
     val pending: Set<String> = emptySet(),
     val failed: Set<String> = emptySet(),
+    val mode: CalendarMode? = null,
+    val range: ClosedRange<LocalDate>? = date.week(),
+    val minute: Float = 0f,
+    val focus: Int = 0,
+    val scroll: TimelinePosition = TimelinePosition(),
+    val holidays: Set<LocalDate> = emptySet(),
     val eventSink: (CalendarDashboardEvent) -> Unit = {},
 )
-
-internal class CalendarSelection {
-    var date by mutableStateOf<LocalDate?>(null)
-}
 
 internal class CalendarDashboardPresenter(
     private val repository: CalendarRepository?,
@@ -73,25 +82,47 @@ internal class CalendarDashboardPresenter(
     // Null follows today's civil date. An explicit selection survives midnight and tab changes.
     private var resume by mutableIntStateOf(0)
 
+    private var observedDate = clock.today()
+    private var clockChange by mutableIntStateOf(0)
+
     fun resumed() {
         val date = selection.date ?: clock.today()
-        if (repository?.isFresh(date.week()) == false) resume++
+        if (observedDate != clock.today() || (selection.calendar && selection.mode.days > 0)) clockChange++
+        val range = selection.range(date) ?: return
+        if (repository?.isFresh(range) == false) resume++
     }
 
     @Composable
     override fun present(): CalendarDashboardState {
-        var today by remember { mutableStateOf(clock.today()) }
-        LaunchedEffect(Unit) { observer.changes.collect { today = clock.today() } }
+        val mode = selection.mode.takeIf { selection.calendar }
+        val timeline = mode != null && mode.days > 0
+        var tick by remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) { observer.changes.collect { tick++ } }
+        LaunchedEffect(timeline, clockChange) {
+            while (timeline) {
+                delay(60_000L - clock.now().toEpochMilliseconds() % 60_000L)
+                tick++
+            }
+        }
+        val now = remember(tick, clockChange, timeline) {
+            java.time.Instant.ofEpochMilli(clock.now().toEpochMilliseconds()).atZone(ZoneId.systemDefault())
+        }
+        val today = now.toLocalDate()
+        observedDate = today
         val date = selection.date ?: today
-        val range = date.week()
+        val range = remember(mode, date) { selection.range(date) }
+        val holidays = remember(mode, date) { if (range == null) repository?.cachedHolidays().orEmpty() else emptySet() }
         var refresh by remember(range) { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
         var pending by remember { mutableStateOf(emptySet<String>()) }
         var failed by remember { mutableStateOf(emptySet<String>()) }
-        val holder = remember(range) { mutableStateOf(CalendarDashboardState(date, today, repository?.cached(range))) }
+        val holder = remember(range) {
+            mutableStateOf(CalendarDashboardState(date, today, range?.let { repository?.cached(it) }, loading = range != null, scroll = selection.scroll))
+        }
         var state by holder
         val latest by rememberUpdatedState(holder)
         LaunchedEffect(range, refresh, resume) {
+            if (range == null) return@LaunchedEffect
             state = state.copy(loading = true, error = null, reason = null)
             try {
                 val data = repository?.load(range, refresh > 0) ?: throw AuthenticationFailure()
@@ -142,11 +173,28 @@ internal class CalendarDashboardPresenter(
                 }
             }
         }
-        return state.copy(date = date, today = today, pending = pending, failed = failed) { event ->
+        return state.copy(
+            date = date, today = today, pending = pending, failed = failed, mode = mode, range = range,
+            minute = if (timeline) now.toLocalTime().minutes() else 0f,
+            focus = if (timeline || mode == CalendarMode.Year) selection.focus else 0, holidays = holidays,
+        ) { event ->
             when (event) {
-                is CalendarDashboardEvent.Select -> selection.date = event.date.takeUnless { it == today }
+                is CalendarDashboardEvent.Select -> selection.select(event.date.takeUnless { it == today })
+                is CalendarDashboardEvent.Tab -> selection.calendar = event.calendar
+                is CalendarDashboardEvent.Mode -> selection.mode = event.mode
+                is CalendarDashboardEvent.Page -> selection.page(event.delta, today)
+                is CalendarDashboardEvent.Month -> selection.openMonth(event.month, today)
+                is CalendarDashboardEvent.OpenDay -> {
+                    if (event.date != date) selection.select(event.date.takeUnless { it == today })
+                    selection.mode = CalendarMode.Day
+                }
                 is CalendarDashboardEvent.Toggle -> toggle(event.event)
-                CalendarDashboardEvent.Today -> selection.date = null
+                CalendarDashboardEvent.Today -> {
+                    if (clock.today() != today) clockChange++
+                    selection.select(null)
+                    selection.scroll.clear()
+                    selection.focus++
+                }
                 CalendarDashboardEvent.Refresh -> {
                     failed = emptySet()
                     refresh++
