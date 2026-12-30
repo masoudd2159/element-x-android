@@ -25,9 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -89,8 +89,11 @@ internal fun MonthView(state: CalendarDashboardState, dates: CalendarDates, show
                 Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         state.reason ?: stringResource(state.error ?: R.string.error_calendar_period),
-                        Modifier.weight(1f), color = if (state.error != null) colors.textCriticalPrimary else colors.textWarningPrimary,
-                        style = ElementTheme.typography.fontBodyXsRegular, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        Modifier.weight(1f),
+                        color = if (state.error != null) colors.textCriticalPrimary else colors.textWarningPrimary,
+                        style = ElementTheme.typography.fontBodyXsRegular,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     CalendarAction(stringResource(R.string.action_calendar_retry), refresh)
                 }
@@ -126,8 +129,15 @@ internal fun MonthView(state: CalendarDashboardState, dates: CalendarDates, show
                                     week.forEach { date ->
                                         key(date) {
                                             MonthCell(
-                                                Modifier.weight(1f).fillMaxHeight(), date, date in month.first..month.last,
-                                                state, dates, diameter, inset, gap, show,
+                                                Modifier.weight(1f).fillMaxHeight(),
+                                                date,
+                                                date in month.first..month.last,
+                                                state,
+                                                dates,
+                                                diameter,
+                                                inset,
+                                                gap,
+                                                show,
                                             )
                                         }
                                     }
@@ -146,9 +156,12 @@ private fun WeekLabels(week: List<LocalDate>, dates: CalendarDates) {
     Row(Modifier.padding(vertical = 3.dp)) {
         week.forEach { date ->
             Text(
-                dates.weekday(date), Modifier.weight(1f), textAlign = TextAlign.Center,
+                dates.weekday(date),
+                Modifier.weight(1f),
+                textAlign = TextAlign.Center,
                 color = if (date.dayOfWeek == DayOfWeek.FRIDAY) ElementTheme.colors.textCriticalPrimary else ElementTheme.colors.textSecondary,
-                style = ElementTheme.typography.fontBodyXsRegular, maxLines = 1,
+                style = ElementTheme.typography.fontBodyXsRegular,
+                maxLines = 1,
             )
         }
     }
@@ -162,8 +175,11 @@ internal fun DayNumber(date: LocalDate, state: CalendarDashboardState, dates: Ca
     val diameter = (if (mini) 16.dp else 26.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Box(Modifier.height(diameter).fillMaxWidth(), Alignment.Center) {
         Box(Modifier.size(diameter).background(if (selected) colors.bgAccentRest else Color.Transparent, CircleShape), Alignment.Center) {
-            val style = if (mini) ElementTheme.typography.fontBodyXsRegular.copy(fontSize = 10.sp, lineHeight = 12.sp)
-            else ElementTheme.typography.fontBodySmMedium.let { if (monthly) it.copy(fontSize = it.fontSize * 1.08f) else it }
+            val style = if (mini) {
+                ElementTheme.typography.fontBodyXsRegular.copy(fontSize = 10.sp, lineHeight = 12.sp)
+            } else {
+                ElementTheme.typography.fontBodySmMedium.let { if (monthly) it.copy(fontSize = it.fontSize * 1.08f) else it }
+            }
             Text(
                 dates.day(date),
                 color = when {
@@ -171,7 +187,8 @@ internal fun DayNumber(date: LocalDate, state: CalendarDashboardState, dates: Ca
                     critical -> colors.textCriticalPrimary
                     else -> colors.textPrimary
                 },
-                style = style, maxLines = 1,
+                style = style,
+                maxLines = 1,
             )
         }
         if (date == state.today && !selected) {
@@ -227,7 +244,7 @@ private fun MonthCell(
     val select = { state.eventSink(CalendarDashboardEvent.Select(date)) }
     val openDashboard = {
         select()
-        state.eventSink(CalendarDashboardEvent.Tab(false))
+        state.eventSink(CalendarDashboardEvent.Tab(CalendarTab.DailyDashboard))
     }
     Column(
         modifier.clipToBounds().alpha(if (current) 1f else 0.55f)
@@ -260,7 +277,10 @@ private fun MonthCell(
                     .monthTarget(openDashboard, action) {
                         if (events.size == 1) show(CalendarSheet.Summary(date, event.key)) else show(CalendarSheet.Agenda(date))
                     }.padding(horizontal = 2.dp),
-                style = style, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = style,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

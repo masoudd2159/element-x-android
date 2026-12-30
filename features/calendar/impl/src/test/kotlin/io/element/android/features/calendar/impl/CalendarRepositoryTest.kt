@@ -31,6 +31,13 @@ internal class FakeApi : CalendarApi {
     val metadata = AtomicInteger()
     var respond: suspend (String, String, String) -> Envelope = { _, _, _ -> Envelope(true, JsonArray(emptyList())) }
 
+    var agendaResponse: suspend (Int, Int, AgendaQuery) -> Envelope = { _, _, _ -> Envelope(true, JsonArray(emptyList())) }
+
+    override suspend fun myEvents(bearer: String, order: Int, term: String?, type: Int?, isCompleted: Boolean?, offset: Int, limit: Int): Envelope {
+        check(limit == PAGE_SIZE)
+        return agendaResponse(order, offset, AgendaQuery(term, type, isCompleted))
+    }
+
     override suspend fun login(credentials: Login) = Ticket("test-${logins.incrementAndGet()}")
 
     override suspend fun dashboard(bearer: String, from: String, to: String): Envelope {
@@ -279,7 +286,7 @@ class CalendarRepositoryTest {
     @Test
     fun mixedRefreshReplacesOnlyMatchingOccurrencesAndPreservesMetadata() = runBlocking {
         fun series(hour: Int, title: String) =
-            """{"id":"s","recurrence":{"type":2},"subject":"$title","startTime":"${hour}:00","endTime":"${hour}:30"}"""
+            """{"id":"s","recurrence":{"type":2},"subject":"$title","startTime":"$hour:00","endTime":"$hour:30"}"""
         val old = series(10, "Old")
         val other = series(12, "Other")
         refreshRows("""{"date":"$date","events":[$old,$other],"isHoliday":true,"occasions":[{"occasion":"A"}]}""")

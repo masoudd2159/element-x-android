@@ -68,7 +68,7 @@ class CalendarRefinementsTest : RobolectricTest() {
                         CalendarMode.entries.forEach { mode ->
                             val selection = remember(mode) {
                                 CalendarSelection().apply {
-                                    calendar = true
+                                    tab = CalendarTab.Calendar
                                     this.mode = mode
                                 }
                             }
@@ -133,8 +133,18 @@ class CalendarRefinementsTest : RobolectricTest() {
     @Config(qualifiers = "en-w320dp-h640dp-notnight-mdpi")
     fun adjacentShortEventsOpenDayChooserThenSummary() = runAndroidComposeUiTest {
         val first = Meeting(
-            "one", "Review", LocalTime.of(9, 0), LocalTime.of(9, 1), date, date,
-            "Planning", null, Role.Invitee, completed = false, canceled = false, recurring = true,
+            "one",
+            "Review",
+            LocalTime.of(9, 0),
+            LocalTime.of(9, 1),
+            date,
+            date,
+            "Planning",
+            null,
+            Role.Invitee,
+            completed = false,
+            canceled = false,
+            recurring = true,
         )
         val second = first.copy(key = "two", title = "Standup", start = first.finish, finish = LocalTime.of(9, 6), type = "Team")
         val day = Day(false, emptyList(), listOf(first, second))
@@ -160,8 +170,14 @@ class CalendarRefinementsTest : RobolectricTest() {
             ElementPreview {
                 CalendarDashboardView(
                     CalendarDashboardState(
-                        date, date, emptyMap(), loading = false, mode = CalendarMode.Three,
-                        range = date.minusDays(1)..date.plusDays(1), minute = minute.intValue.toFloat(), focus = minute.intValue,
+                        date,
+                        date,
+                        emptyMap(),
+                        loading = false,
+                        mode = CalendarMode.Three,
+                        range = date.minusDays(1)..date.plusDays(1),
+                        minute = minute.intValue.toFloat(),
+                        focus = minute.intValue,
                     ) { events.add(it) },
                 )
             }

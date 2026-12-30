@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.dp
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import java.time.LocalDate
@@ -40,8 +41,12 @@ internal class CalendarDashboardStatePreviewParam : PreviewParameterProvider<Cal
         false,
         listOf("روز پژوهش", "آغاز هفتهٔ آموزش و همکاری گروهی"),
         listOf(event, event.copy(
-            key = "2", eventId = "2", title = "Planning and reviewing next quarter’s engineering goals",
-            completed = false, recurring = true, participantCount = 4,
+            key = "2",
+            eventId = "2",
+            title = "Planning and reviewing next quarter’s engineering goals",
+            completed = false,
+            recurring = true,
+            participantCount = 4,
         )),
     )
     private fun loaded(value: Day) = state.copy(dashboard = mapOf(date to value), loading = false)
@@ -62,17 +67,31 @@ internal class CalendarDashboardStatePreviewParam : PreviewParameterProvider<Cal
         loaded(day).copy(failed = setOf(event.eventId)),
     ) + CalendarMode.entries.asSequence().map { mode ->
         val selection = CalendarSelection().apply {
-            calendar = true
+            tab = CalendarTab.Calendar
             this.mode = mode
         }
-        loaded(day).copy(mode = mode, range = selection.range(date), minute = 555f)
+        loaded(day).copy(tab = CalendarTab.Calendar, mode = mode, range = selection.range(date), minute = 555f)
     } + sequenceOf(
         loaded(day.copy(events = listOf(
             event.copy(key = "all", eventId = "all", title = "همایش سالانه", start = null, finish = null, completed = false),
             event,
             event.copy(key = "repeat", eventId = "repeat", recurring = true, participantCount = 8, completed = false, type = null),
         ))),
+        agendaPreview(day.events),
+        agendaPreview(emptyList()),
     )
+
+    private fun agendaPreview(events: List<Meeting>): CalendarDashboardState {
+        val selection = AgendaSelection()
+        val window = AgendaWindow(selection.query, date).apply {
+            past = Boundary(-1, loading = false, end = true)
+            future = Boundary(0, loading = false, end = true)
+            restoring = false
+            pages = mapOf(-1 to AgendaPage(emptyList(), 0), 0 to AgendaPage(events, events.size))
+            content = groupAgenda(pages, query, date)
+        }
+        return state.copy(tab = CalendarTab.Events, agenda = CalendarAgendaPresenter(null, selection, window))
+    }
 }
 
 @PreviewsDayNight
@@ -83,3 +102,37 @@ internal class CalendarDashboardStatePreviewParam : PreviewParameterProvider<Cal
 internal fun CalendarDashboardPreview(@PreviewParameter(CalendarDashboardStatePreviewParam::class) state: CalendarDashboardState) = ElementPreview {
     CalendarDashboardView(state)
 }
+
+internal class AgendaSearchPreviewParam : PreviewParameterProvider<String> {
+    override val values = sequenceOf("", "جلسهٔ تیم", "Planning جلسه")
+}
+
+@PreviewsDayNight
+@Preview(locale = "fa", widthDp = 320)
+@Composable
+internal fun AgendaSearchPreview(@PreviewParameter(AgendaSearchPreviewParam::class) text: String) = ElementPreview {
+    val selection = androidx.compose.runtime.remember(text) {
+        AgendaSelection().apply {
+            search = true
+            this.text = text
+        }
+    }
+    AgendaToolbar("", CalendarAgendaPresenter(null, selection))
+}
+
+@PreviewsDayNight
+@Preview(locale = "fa", widthDp = 320, heightDp = 340, fontScale = 1.3f)
+@Preview(locale = "fa", widthDp = 390, heightDp = 500, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+internal fun AgendaFilterPreview() = ElementPreview {
+    val titles = listOf("جلسه داخلی شرکت", "جلسه خارج شرکت", "جلسه آنلاین", "آموزش", "ماموریت اداری", "شخصی", "مرخصی", "پروژه", "وظیفه محوله")
+    AgendaFilterContent(
+        AgendaQuery(type = 2, completed = false),
+        titles.mapIndexed { index, title -> AgendaType(index, title, eventPreviewColors[index % eventPreviewColors.size], null) },
+        null,
+        {},
+        androidx.compose.foundation.layout.WindowInsets(bottom = 48.dp),
+    ) {}
+}
+
+private val eventPreviewColors = listOf(0xffdb8200.toInt(), 0xff008a62.toInt(), 0xff2466de.toInt(), 0xffb64174.toInt())

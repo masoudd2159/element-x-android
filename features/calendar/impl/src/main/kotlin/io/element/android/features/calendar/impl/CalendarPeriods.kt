@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import java.time.LocalDate
 import java.util.Locale
 
+internal enum class CalendarTab { DailyDashboard, Calendar, Events }
+
 internal enum class CalendarMode(val label: Int, val description: Int, val days: Int) {
     Day(R.string.screen_calendar_day, R.string.screen_calendar_day_hint, 1),
     Three(R.string.screen_calendar_three, R.string.screen_calendar_three_hint, 3),
@@ -25,13 +27,20 @@ internal enum class CalendarMode(val label: Int, val description: Int, val days:
 internal class CalendarSelection {
     private val dates by lazy { CalendarDates(Locale.UK) }
     var date by mutableStateOf<LocalDate?>(null)
-    var calendar by mutableStateOf(false)
+    var tab by mutableStateOf(CalendarTab.DailyDashboard)
+    val agenda = AgendaSelection()
     var mode by mutableStateOf(CalendarMode.Month)
     var focus by mutableIntStateOf(0)
     val scroll = TimelinePosition()
     private var preferred: Int? = null
 
-    fun range(anchor: LocalDate): ClosedRange<LocalDate>? = when (if (calendar) mode else CalendarMode.Week) {
+    fun range(anchor: LocalDate): ClosedRange<LocalDate>? = when (tab) {
+        CalendarTab.Events -> null
+        CalendarTab.DailyDashboard -> anchor.week()
+        CalendarTab.Calendar -> calendarRange(anchor)
+    }
+
+    private fun calendarRange(anchor: LocalDate): ClosedRange<LocalDate>? = when (mode) {
         CalendarMode.Day -> anchor..anchor
         CalendarMode.Three -> anchor.minusDays(1)..anchor.plusDays(1)
         CalendarMode.Week -> anchor.week()

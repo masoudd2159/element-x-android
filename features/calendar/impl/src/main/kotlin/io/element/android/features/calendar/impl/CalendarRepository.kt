@@ -27,6 +27,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -58,6 +59,17 @@ internal class Ticket(@SerialName("access_token") val accessToken: String? = nul
 internal interface CalendarApi {
     @POST("tms/api/Account/PoopakLogin")
     suspend fun login(@Body credentials: Login): Ticket
+
+    @GET("tms/Calendar/api/Events/GetMyEvents")
+    suspend fun myEvents(
+        @Header("Authorization") bearer: String,
+        @Query("order") order: Int,
+        @Query("term") term: String?,
+        @Query("type") type: Int?,
+        @Query("isCompleted") isCompleted: Boolean?,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): Envelope
 
     @GET("tms/Calendar/api/Events/Dashboard")
     suspend fun dashboard(@Header("Authorization") bearer: String, @Query("from") from: String, @Query("to") to: String): Envelope
@@ -189,14 +201,26 @@ internal class CalendarRepository(
             return current to result
         }
 
-        private suspend fun metadata() = typesLock.withLock {
-            types ?: try {
-                request(api::types).second.also { types = it }
+        private var typesLoaded: TimeMark? = null
+
+        suspend fun catalogue() = typesLock.withLock {
+            val previous = typesLoaded
+            if (previous != null && previous.elapsedNow() < freshness) return@withLock types.orEmpty()
+            request(api::types).second.also {
+                if (it.isNotEmpty() && it.none { row -> row.eventType() != null }) throw MalformedDashboard()
+                types = it
+                typesLoaded = time.markNow()
+            }
+        }
+
+        suspend fun metadata(optional: Boolean = false): List<JsonObject> {
+            return try {
+                catalogue()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                if (e.code() == 401 || e.code() == 403) throw e
-                emptyList()
+                if (e.code() == 401 || (!optional && e.code() == 403)) throw e
+                types.orEmpty()
             } catch (e: AuthenticationFailure) {
                 throw e
             } catch (_: Exception) {
@@ -218,7 +242,11 @@ internal class CalendarRepository(
                 var malformed = rows.size != (envelope.data as JsonArray).size
                 for (row in rows) {
                     val date = row.bucketDate()
-                    if (date == null) malformed = true else if (row["events"] is JsonArray) confirmed.add(date)
+                    if (date == null) {
+                        malformed = true
+                    } else if (row["events"] is JsonArray) {
+                        confirmed.add(date)
+                    }
                 }
                 checkActive()
                 val context = currentCoroutineContext()
@@ -255,23 +283,27 @@ internal class CalendarRepository(
         val incoming = data.values.flatMap { it.events }
         val keys = incoming.mapTo(mutableSetOf()) { it.key }
         val singles = incoming.filterNot { it.recurring }.mapTo(mutableSetOf()) { it.eventId }
-        val result = if (data.isEmpty()) emptyMap() else range.days().associateWith { date ->
-            if (date in authoritative) return@associateWith data.getValue(date)
-            val day = data[date] ?: Day(false, emptyList(), emptyList())
-            val previous = cache.entries.filter { date in it.key }
-                .minByOrNull { it.value.loaded.elapsedNow() }?.value?.dashboard?.get(date)
-                ?: return@associateWith day.copy(incomplete = true)
-            val retained = previous.events.filterNot { old ->
-                old.key in keys || (!old.recurring && old.eventId in singles) ||
-                    // A confirmed removal on another segment invalidates the old span.
-                    authoritative.any { it in old.occurrence..old.visibleEnd }
+        val result = if (data.isEmpty()) {
+            emptyMap()
+        } else {
+            range.days().associateWith { date ->
+                if (date in authoritative) return@associateWith data.getValue(date)
+                val day = data[date] ?: Day(false, emptyList(), emptyList())
+                val previous = cache.entries.filter { date in it.key }
+                    .minByOrNull { it.value.loaded.elapsedNow() }?.value?.dashboard?.get(date)
+                    ?: return@associateWith day.copy(incomplete = true)
+                val retained = previous.events.filterNot { old ->
+                    old.key in keys || (!old.recurring && old.eventId in singles) ||
+                        // A confirmed removal on another segment invalidates the old span.
+                        authoritative.any { it in old.occurrence..old.visibleEnd }
+                }
+                Day(
+                    holiday = day.holiday || previous.holiday,
+                    occasions = (day.occasions + previous.occasions).distinct(),
+                    events = (day.events + retained).sortedBy { if (it.allDay) null else it.start },
+                    incomplete = true,
+                )
             }
-            Day(
-                holiday = day.holiday || previous.holiday,
-                occasions = (day.occasions + previous.occasions).distinct(),
-                events = (day.events + retained).sortedBy { if (it.allDay) null else it.start },
-                incomplete = true,
-            )
         }
         // Discard the whole conflicting snapshot. A removed occurrence may have moved to
         // another day, and a multiday edit may also change segments outside this range.
@@ -326,6 +358,41 @@ internal class CalendarRepository(
     fun cached(range: ClosedRange<LocalDate>) = synchronized(cache) { snapshot(range) }
 
     fun isFresh(range: ClosedRange<LocalDate>) = synchronized(cache) { fresh(range) != null }
+
+    private suspend fun <T> agendaRead(catalogueOnly: Boolean = false, block: suspend Generation.() -> T): T = withContext(Dispatchers.Default) {
+        val owner = synchronized(cache) { generation } ?: throw AuthenticationFailure()
+        try {
+            owner.checkActive()
+            val result = owner.block()
+            owner.checkActive()
+            result
+        } catch (e: AuthenticationFailure) {
+            retire(owner)
+            throw e
+        } catch (e: HttpException) {
+            if (e.code() == 401 || (!catalogueOnly && e.code() == 403)) retire(owner)
+            throw e
+        }
+    }
+
+    suspend fun eventTypes() = agendaRead(catalogueOnly = true) {
+        catalogue().mapNotNull { it.eventType() }.distinctBy { it.number }
+    }
+
+    suspend fun agenda(query: AgendaQuery, page: Int) = agendaRead {
+        val (login, response) = authenticated { bearer ->
+            try {
+                api.myEvents(bearer, if (page < 0) 1 else 0, query.term, query.type, query.completed, pageOffset(page), PAGE_SIZE)
+            } catch (e: HttpException) {
+                if (!query.active || !e.isEmptyAgendaResult()) throw e
+                Envelope(true, JsonArray(emptyList()))
+            }
+        }
+        if (query.active && response.isSuccess == false && response.isEmptyAgendaResult()) return@agendaRead AgendaPage(emptyList(), 0)
+        val rows = response.agendaRows()
+        val types = if (rows.any { it is JsonObject && it.needsType() }) metadata(optional = true) else emptyList()
+        rows.toPage(CalendarIdentity.fromLogin(user, login.accessToken.orEmpty()), types)
+    }
 
     suspend fun toggle(event: Meeting) = coroutineScope {
         require(event.canToggle)

@@ -46,7 +46,7 @@ import kotlin.time.Clock
 internal sealed interface CalendarDashboardEvent {
     data class Select(val date: LocalDate) : CalendarDashboardEvent
     data class Toggle(val event: Meeting) : CalendarDashboardEvent
-    data class Tab(val calendar: Boolean) : CalendarDashboardEvent
+    data class Tab(val tab: CalendarTab) : CalendarDashboardEvent
     data class Mode(val mode: CalendarMode) : CalendarDashboardEvent
     data class Page(val delta: Int) : CalendarDashboardEvent
     data class Month(val month: PersianMonth) : CalendarDashboardEvent
@@ -70,6 +70,8 @@ internal data class CalendarDashboardState(
     val focus: Int = 0,
     val scroll: TimelinePosition = TimelinePosition(),
     val holidays: Set<LocalDate> = emptySet(),
+    val tab: CalendarTab = if (mode == null) CalendarTab.DailyDashboard else CalendarTab.Calendar,
+    val agenda: CalendarAgendaPresenter? = null,
     val eventSink: (CalendarDashboardEvent) -> Unit = {},
 )
 
@@ -79,7 +81,7 @@ internal class CalendarDashboardPresenter(
     private val observer: DateTimeObserver,
     private val selection: CalendarSelection = CalendarSelection(),
 ) : Presenter<CalendarDashboardState> {
-    // Null follows today's civil date. An explicit selection survives midnight and tab changes.
+    private val agenda = CalendarAgendaPresenter(repository, selection.agenda)
     private var resume by mutableIntStateOf(0)
 
     private var observedDate = clock.today()
@@ -87,17 +89,24 @@ internal class CalendarDashboardPresenter(
 
     fun resumed() {
         val date = selection.date ?: clock.today()
-        if (observedDate != clock.today() || (selection.calendar && selection.mode.days > 0)) clockChange++
+        if (observedDate != clock.today() || (selection.tab == CalendarTab.Calendar && selection.mode.days > 0)) clockChange++
+        if (selection.tab == CalendarTab.Events) resume++
         val range = selection.range(date) ?: return
         if (repository?.isFresh(range) == false) resume++
     }
 
     @Composable
     override fun present(): CalendarDashboardState {
-        val mode = selection.mode.takeIf { selection.calendar }
-        val timeline = mode != null && mode.days > 0
+        val mode = selection.mode.takeIf { selection.tab == CalendarTab.Calendar }
+        val events = selection.tab == CalendarTab.Events
+        val timeline = (mode != null && mode.days > 0) || events
         var tick by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) { observer.changes.collect { tick++ } }
+        LaunchedEffect(Unit) {
+            observer.changes.collect {
+                agenda.expire()
+                tick++
+            }
+        }
         LaunchedEffect(timeline, clockChange) {
             while (timeline) {
                 delay(60_000L - clock.now().toEpochMilliseconds() % 60_000L)
@@ -110,8 +119,9 @@ internal class CalendarDashboardPresenter(
         val today = now.toLocalDate()
         observedDate = today
         val date = selection.date ?: today
-        val range = remember(mode, date) { selection.range(date) }
-        val holidays = remember(mode, date) { if (range == null) repository?.cachedHolidays().orEmpty() else emptySet() }
+        if (events) agenda.AgendaEffects(today, tick, resume)
+        val range = remember(selection.tab, mode, date) { selection.range(date) }
+        val holidays = remember(mode, date) { if (mode == CalendarMode.Year) repository?.cachedHolidays().orEmpty() else emptySet() }
         var refresh by remember(range) { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
         var pending by remember { mutableStateOf(emptySet<String>()) }
@@ -142,6 +152,7 @@ internal class CalendarDashboardPresenter(
                     else -> R.string.error_calendar_server
                 }
                 val clear = message == R.string.error_calendar_auth || message == R.string.error_calendar_forbidden
+                if (clear) agenda.invalidate()
                 state = state.copy(
                     dashboard = state.dashboard.takeUnless { clear },
                     loading = false,
@@ -160,10 +171,14 @@ internal class CalendarDashboardPresenter(
                     if (!repository.toggle(meeting)) return@launch
                     val current = latest.value
                     latest.value = current.copy(dashboard = current.dashboard?.withCompletion(id, !meeting.completed))
+                    agenda.completed(id, !meeting.completed)
                 } catch (e: CancellationException) {
+                    // A cancelled PUT may already have reached TMS.
+                    agenda.expire()
                     throw e
                 } catch (e: Exception) {
                     if (e is AuthenticationFailure || (e is HttpException && e.code() == 401)) {
+                        agenda.invalidate()
                         latest.value = latest.value.copy(dashboard = null, loading = false, error = R.string.error_calendar_auth, reason = null)
                     } else {
                         failed += id
@@ -174,13 +189,21 @@ internal class CalendarDashboardPresenter(
             }
         }
         return state.copy(
-            date = date, today = today, pending = pending, failed = failed, mode = mode, range = range,
+            tab = selection.tab,
+            agenda = agenda,
+            date = date,
+            today = today,
+            pending = pending,
+            failed = failed,
+            mode = mode,
+            range = range,
             minute = if (timeline) now.toLocalTime().minutes() else 0f,
-            focus = if (timeline || mode == CalendarMode.Year) selection.focus else 0, holidays = holidays,
+            focus = if (timeline || mode == CalendarMode.Year) selection.focus else 0,
+            holidays = holidays,
         ) { event ->
             when (event) {
                 is CalendarDashboardEvent.Select -> selection.select(event.date.takeUnless { it == today })
-                is CalendarDashboardEvent.Tab -> selection.calendar = event.calendar
+                is CalendarDashboardEvent.Tab -> selection.tab = event.tab
                 is CalendarDashboardEvent.Mode -> selection.mode = event.mode
                 is CalendarDashboardEvent.Page -> selection.page(event.delta, today)
                 is CalendarDashboardEvent.Month -> selection.openMonth(event.month, today)

@@ -120,8 +120,11 @@ private fun TimelineContent(state: CalendarDashboardState, dates: CalendarDates,
                 Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         state.reason ?: stringResource(state.error ?: R.string.error_calendar_period),
-                        Modifier.weight(1f), color = colors.textCriticalPrimary, style = ElementTheme.typography.fontBodyXsRegular,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        Modifier.weight(1f),
+                        color = colors.textCriticalPrimary,
+                        style = ElementTheme.typography.fontBodyXsRegular,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     CalendarAction(stringResource(R.string.action_calendar_retry), { state.eventSink(CalendarDashboardEvent.Refresh) })
                 }
@@ -135,7 +138,8 @@ private fun TimelineContent(state: CalendarDashboardState, dates: CalendarDates,
                             Icon(
                                 stringResource(R.string.screen_calendar_day),
                                 Modifier.size(42.dp).calendarClick { state.eventSink(CalendarDashboardEvent.OpenDay(state.date)) }.padding(10.dp),
-                                colors.textActionAccent, imageVector = CompoundIcons.Time(),
+                                colors.textActionAccent,
+                                imageVector = CompoundIcons.Time(),
                             )
                         }
                     }
@@ -159,7 +163,9 @@ private fun TimelineContent(state: CalendarDashboardState, dates: CalendarDates,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                dates.weekday(date), style = ElementTheme.typography.fontBodyXsRegular, maxLines = 1,
+                                dates.weekday(date),
+                                style = ElementTheme.typography.fontBodyXsRegular,
+                                maxLines = 1,
                                 color = if (date.dayOfWeek == DayOfWeek.FRIDAY) colors.textCriticalPrimary else colors.textSecondary,
                             )
                             DayNumber(date, state, dates)
@@ -171,7 +177,8 @@ private fun TimelineContent(state: CalendarDashboardState, dates: CalendarDates,
                     Icon(
                         stringResource(R.string.screen_calendar_daily),
                         Modifier.width(gutter).height(36.dp).calendarClick { show(CalendarSheet.Agenda(state.date)) }.padding(9.dp),
-                        colors.iconSecondary, imageVector = CompoundIcons.ListView(),
+                        colors.iconSecondary,
+                        imageVector = CompoundIcons.ListView(),
                     )
                     days.forEach { date ->
                         PinnedDay(Modifier.weight(1f), date, state, dates, show)
@@ -207,7 +214,13 @@ private fun TimelineContent(state: CalendarDashboardState, dates: CalendarDates,
                         days.forEach { date ->
                             key(date) {
                                 DayTrack(
-                                    Modifier.weight(1f).fillMaxHeight(), date, state, dates, blocks.getValue(date), scale, show,
+                                    Modifier.weight(1f).fillMaxHeight(),
+                                    date,
+                                    state,
+                                    dates,
+                                    blocks.getValue(date),
+                                    scale,
+                                    show,
                                 )
                             }
                         }
@@ -246,12 +259,16 @@ private fun DailyTimelineHeader(state: CalendarDashboardState, dates: CalendarDa
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            dates.weekdayName(date), style = ElementTheme.typography.fontBodySmMedium,
+            dates.weekdayName(date),
+            style = ElementTheme.typography.fontBodySmMedium,
             color = if (holiday) colors.textCriticalPrimary else colors.textPrimary,
         )
         Text(
-            "$hijri  ·  $gregorian", Modifier.weight(1f), textAlign = TextAlign.Center,
-            style = ElementTheme.typography.fontBodyXsRegular, color = colors.textSecondary,
+            "$hijri  ·  $gregorian",
+            Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            style = ElementTheme.typography.fontBodyXsRegular,
+            color = colors.textSecondary,
         )
         if (events.isNotEmpty()) {
             Text(dates.digits(events.size), style = ElementTheme.typography.fontBodySmMedium, color = colors.textActionAccent)
@@ -284,7 +301,8 @@ private fun PinnedDay(modifier: Modifier, date: LocalDate, state: CalendarDashbo
         modifier.padding(1.dp).background(tint.copy(alpha = if (tint == Color.Transparent) 0f else 0.16f), RoundedCornerShape(5.dp))
             .semantics { contentDescription = label }.calendarClick { show(target) }
             .heightIn(min = 32.dp).padding(horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
         val title = occasion ?: first?.title
         if (title != null) {
@@ -305,8 +323,10 @@ private fun HourLabels(width: Dp, dates: CalendarDates, scale: TimeScale) {
             Text(
                 dates.digits(hour.toString().padStart(2, '0') + ":00"),
                 Modifier.fillMaxWidth().offset { IntOffset(0, (scale.y(hour * 60f) - halfLine).coerceAtLeast(0)) },
-                style = ElementTheme.typography.fontBodyXsRegular, color = ElementTheme.colors.textSecondary,
-                textAlign = TextAlign.Center, maxLines = 1,
+                style = ElementTheme.typography.fontBodyXsRegular,
+                color = ElementTheme.colors.textSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
             )
         }
     }
@@ -334,7 +354,8 @@ private fun DayTrack(
                 val y = scale.y(half * 30f).toFloat()
                 drawLine(
                     if (half % 2 == 0) border else border.copy(alpha = 0.3f),
-                    Offset(0f, y), Offset(size.width, y),
+                    Offset(0f, y),
+                    Offset(size.width, y),
                 )
             }
         },
@@ -408,11 +429,13 @@ private fun EventBlock(event: Meeting, dates: CalendarDates, date: LocalDate, sh
                 Modifier.fillMaxSize().calendarClick(action) {
                     show(if (compact) CalendarSheet.Agenda(date) else CalendarSheet.Summary(date, event.key))
                 }.clearAndSetSemantics { contentDescription = description }
-                    .clip(shape).background(color.copy(alpha = when {
+                    .clip(shape).background(color.copy(
+                        alpha = when {
                         tiny -> 0.75f
                         event.canceled -> 0.09f
                         else -> 0.17f
-                    })).then(if (tiny) Modifier else Modifier.border(0.5.dp, colors.bgCanvasDefault, shape)),
+                    }
+                    )).then(if (tiny) Modifier else Modifier.border(0.5.dp, colors.bgCanvasDefault, shape)),
             ) {
                 Spacer(Modifier.fillMaxHeight().width(edge).background(color))
                 if (readable) {

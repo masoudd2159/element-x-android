@@ -116,7 +116,7 @@ class CalendarDashboardViewTest : RobolectricTest() {
         }
         onNodeWithText("Daily overview").assertIsSelected()
         onNodeWithText("Calendar").assertIsEnabled()
-        onNodeWithText("Events").assertIsNotEnabled()
+        onNodeWithText("Events").assertIsEnabled()
         onNodeWithText("Occasions").assertIsDisplayed().performClick()
         onNodeWithText("Occasion B").performScrollTo().assertIsDisplayed()
         onNodeWithText("Close").performClick()
@@ -142,12 +142,12 @@ class CalendarDashboardViewTest : RobolectricTest() {
         setSafeContent {
             ElementPreview {
                 val selection = remember { CalendarSelection() }
-                val mode = selection.mode.takeIf { selection.calendar }
+                val mode = selection.mode.takeIf { selection.tab == CalendarTab.Calendar }
                 val anchor = selection.date ?: date
                 CalendarDashboardView(
                     CalendarDashboardState(anchor, date, emptyMap(), loading = false, mode = mode, range = selection.range(anchor)) {
                         when (it) {
-                            is CalendarDashboardEvent.Tab -> selection.calendar = it.calendar
+                            is CalendarDashboardEvent.Tab -> selection.tab = it.tab
                             is CalendarDashboardEvent.Mode -> selection.mode = it.mode
                             is CalendarDashboardEvent.Page -> selection.page(it.delta, date)
                             is CalendarDashboardEvent.Month -> selection.openMonth(it.month, date)
@@ -178,8 +178,18 @@ class CalendarDashboardViewTest : RobolectricTest() {
     fun timedBlockOpensSummaryWithoutSelectingAnotherDate() = runAndroidComposeUiTest {
         val date = LocalDate.parse("2025-03-21")
         val meeting = Meeting(
-            "occurrence", "Review", LocalTime.of(9, 0), LocalTime.of(10, 0), date, date,
-            "Planning", null, Role.Invitee, completed = false, canceled = false, recurring = true,
+            "occurrence",
+            "Review",
+            LocalTime.of(9, 0),
+            LocalTime.of(10, 0),
+            date,
+            date,
+            "Planning",
+            null,
+            Role.Invitee,
+            completed = false,
+            canceled = false,
+            recurring = true,
         )
         val day = Day(false, emptyList(), listOf(meeting))
         val actions = mutableListOf<CalendarDashboardEvent>()
@@ -187,8 +197,12 @@ class CalendarDashboardViewTest : RobolectricTest() {
             ElementPreview {
                 CalendarDashboardView(
                     CalendarDashboardState(
-                        date, date.minusDays(4), mapOf(date to day), loading = false,
-                        mode = CalendarMode.Three, range = date.minusDays(1)..date.plusDays(1),
+                        date,
+                        date.minusDays(4),
+                        mapOf(date to day),
+                        loading = false,
+                        mode = CalendarMode.Three,
+                        range = date.minusDays(1)..date.plusDays(1),
                     ) { actions.add(it) },
                 )
             }
@@ -201,9 +215,20 @@ class CalendarDashboardViewTest : RobolectricTest() {
 
     private val anchor = LocalDate.parse("2025-03-21")
     private val timed = Meeting(
-        "timed", "Planning", LocalTime.of(9, 15), LocalTime.of(10, 30), anchor, anchor,
-        "Meeting", null, Role.Organizer, completed = true, canceled = false, recurring = false,
-        participantCount = 1, eventId = "11111111-1111-1111-1111-111111111111",
+        "timed",
+        "Planning",
+        LocalTime.of(9, 15),
+        LocalTime.of(10, 30),
+        anchor,
+        anchor,
+        "Meeting",
+        null,
+        Role.Organizer,
+        completed = true,
+        canceled = false,
+        recurring = false,
+        participantCount = 1,
+        eventId = "11111111-1111-1111-1111-111111111111",
     )
 
     @Test
@@ -251,8 +276,16 @@ class CalendarDashboardViewTest : RobolectricTest() {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun dashboardCompletionIsIndependentAndMetadataRemainsInDetails() = runAndroidComposeUiTest {
         val repeating = timed.copy(
-            key = "another", title = "Review", eventId = "another", recurring = true, start = LocalTime.of(11, 0), finish = LocalTime.NOON,
-            role = Role.Invitee, participantCount = 4, completed = false, type = "Workshop",
+            key = "another",
+            title = "Review",
+            eventId = "another",
+            recurring = true,
+            start = LocalTime.of(11, 0),
+            finish = LocalTime.NOON,
+            role = Role.Invitee,
+            participantCount = 4,
+            completed = false,
+            type = "Workshop",
         )
         val day = Day(false, emptyList(), listOf(timed, repeating))
         val actions = mutableListOf<CalendarDashboardEvent>()
@@ -316,7 +349,12 @@ class CalendarDashboardViewTest : RobolectricTest() {
         val day = Day(false, emptyList(), listOf(meeting, other))
         val dates = CalendarDates(Locale.UK)
         val state = CalendarDashboardState(
-            anchor, anchor, mapOf(anchor to day), loading = false, mode = CalendarMode.Month, range = dates.month(anchor).grid,
+            anchor,
+            anchor,
+            mapOf(anchor to day),
+            loading = false,
+            mode = CalendarMode.Month,
+            range = dates.month(anchor).grid,
         ) { error("Preview should not select a date") }
         setSafeContent { ElementPreview { CalendarDashboardView(state) } }
         onNodeWithText("Daily overview").assertIsEnabled()
@@ -341,7 +379,12 @@ class CalendarDashboardViewTest : RobolectricTest() {
         val sheets = mutableListOf<CalendarSheet>()
         val day = Day(false, emptyList(), listOf(timed))
         val state = CalendarDashboardState(
-            anchor, anchor, mapOf(anchor to day), loading = false, mode = CalendarMode.Month, range = range,
+            anchor,
+            anchor,
+            mapOf(anchor to day),
+            loading = false,
+            mode = CalendarMode.Month,
+            range = range,
         ) { actions.add(it) }
         setSafeContent {
             ElementPreview {
@@ -375,7 +418,7 @@ class CalendarDashboardViewTest : RobolectricTest() {
         }
         cell(range.start).performTouchInput { longClick() }
         runOnIdle {
-            assertThat(actions).containsExactly(CalendarDashboardEvent.Select(range.start), CalendarDashboardEvent.Tab(false)).inOrder()
+            assertThat(actions).containsExactly(CalendarDashboardEvent.Select(range.start), CalendarDashboardEvent.Tab(CalendarTab.DailyDashboard)).inOrder()
             assertThat(sheets).hasSize(1)
         }
     }
@@ -391,7 +434,12 @@ class CalendarDashboardViewTest : RobolectricTest() {
         val day = Day(true, listOf("مناسبت"), listOf(timed, timed.copy(key = "other")))
         val actions = mutableListOf<CalendarDashboardEvent>()
         val state = CalendarDashboardState(
-            date, date, mapOf(last to day), loading = false, mode = CalendarMode.Month, range = range,
+            date,
+            date,
+            mapOf(last to day),
+            loading = false,
+            mode = CalendarMode.Month,
+            range = range,
         ) { actions.add(it) }
         setSafeContent {
             ElementPreview {

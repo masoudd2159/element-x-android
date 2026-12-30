@@ -42,6 +42,7 @@ internal data class Meeting(
     val eventId: String = "",
     val participantCount: Int? = null,
     val completionKnown: Boolean = true,
+    val completionReported: Boolean = true,
 ) {
     val canToggle = completionKnown && !recurring && !canceled && role != null && CalendarIdentity.validId(eventId)
     val allDay = start == null || (start == LocalTime.MIDNIGHT && finish?.hour == 23 && finish.minute == 59)
@@ -59,9 +60,13 @@ internal data class Meeting(
 }
 
 internal fun Dashboard.withCompletion(id: String, completed: Boolean): Dashboard = mapValues { (_, day) ->
-    if (day.events.none { it.eventId == id }) day else day.copy(
+    if (day.events.none { it.eventId == id }) {
+        day
+    } else {
+        day.copy(
         events = day.events.map { if (it.eventId == id && !it.recurring) it.copy(completed = completed) else it },
     )
+    }
 }
 
 internal class BusinessFailure(val reason: String?) : Exception()
@@ -73,6 +78,7 @@ internal class Envelope(
     val data: JsonElement? = null,
     val message: String? = null,
     val errors: JsonElement? = null,
+    val log: JsonElement? = null,
 ) {
     fun items(): List<JsonObject> {
         if (isSuccess == false) {
@@ -85,8 +91,8 @@ internal class Envelope(
 }
 
 private fun JsonElement?.string() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf(String::isNotEmpty)
-private fun JsonObject.text(name: String) = get(name).string()
-private fun JsonObject.number(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+internal fun JsonObject.text(name: String) = get(name).string()
+internal fun JsonObject.number(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
 private fun JsonObject.flag(name: String) = get(name) == JsonPrimitive(true)
 private fun JsonObject.rows(name: String) = (get(name) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 private fun JsonObject.hasValue(name: String) = get(name)?.let { it != JsonNull } == true
@@ -103,15 +109,15 @@ private fun JsonObject.date(name: String): LocalDate? {
 internal fun JsonObject.bucketDate() = date("date")
 
 private val hex = Regex("[a-fA-F0-9]{6}")
-private fun JsonObject.color() = sequenceOf("color", "backgroundColor").mapNotNull { text(it)?.removePrefix("#") }
-    .firstOrNull(hex::matches)?.toInt(16)?.or(0xff000000.toInt())
+internal fun JsonObject.color(name: String) = text(name)?.removePrefix("#")?.takeIf(hex::matches)?.toInt(16)?.or(0xff000000.toInt())
+internal fun JsonObject.color() = color("color") ?: color("backgroundColor")
 
-internal fun List<JsonObject>.needsTypes() = any { day ->
-    day.rows("events").any { event ->
-        val detail = event["typeDetail"] as? JsonObject
-        event.number("type") != null && (detail?.text("title") == null || detail.color() == null)
-    }
+internal fun JsonObject.needsType(): Boolean {
+    val detail = get("typeDetail") as? JsonObject
+    return number("type") != null && (detail?.text("title") == null || detail.color() == null)
 }
+
+internal fun List<JsonObject>.needsTypes() = any { day -> day.rows("events").any { it.needsType() } }
 
 internal fun List<JsonObject>.dashboard(range: ClosedRange<LocalDate>, identity: CalendarIdentity, types: List<JsonObject>): Dashboard {
     if (isEmpty()) return emptyMap()
@@ -167,7 +173,7 @@ internal fun List<JsonObject>.dashboard(range: ClosedRange<LocalDate>, identity:
     }
 }
 
-private fun JsonObject.meeting(bucket: LocalDate, identity: CalendarIdentity, fallback: JsonObject?): Meeting? {
+internal fun JsonObject.meeting(bucket: LocalDate, identity: CalendarIdentity, fallback: JsonObject?): Meeting? {
     val id = text("id") ?: return null
     val title = text("subject") ?: return null
     val first = if (hasValue("date")) date("date") ?: return null else bucket
@@ -204,6 +210,7 @@ private fun JsonObject.meeting(bucket: LocalDate, identity: CalendarIdentity, fa
         occurrence,
         eventId = id,
         participantCount = CalendarIdentity.participantCount(creator, get("attendant")),
+        completionReported = get("isCompleted") in listOf(JsonPrimitive(true), JsonPrimitive(false)),
         completionKnown = (!hasValue("recurrence") || recurrenceType == 0) &&
             get("isCompleted") in listOf(JsonPrimitive(true), JsonPrimitive(false)) &&
             (!hasValue("isCanceled") || get("isCanceled") == JsonPrimitive(false)),

@@ -52,4 +52,22 @@
     <string name="screen_calendar_loading">در حال دریافت رویدادها</string>
     <string name="error_calendar_period">اطلاعات برخی روزها ناقص است.</string>
     <string name="screen_calendar_range">%1$s تا %2$s</string>
+    <string name="screen_calendar_search">جست‌وجوی رویداد…</string>
+    <string name="screen_calendar_filters">فیلتر رویدادها</string>
+    <string name="screen_calendar_type">نوع رویداد</string>
+    <string name="screen_calendar_status">وضعیت</string>
+    <string name="screen_calendar_all">همه</string>
+    <string name="action_calendar_apply">اعمال فیلتر</string>
+    <string name="action_calendar_clear">پاک کردن</string>
+    <string name="screen_calendar_tomorrow">فردا</string>
+    <string name="screen_calendar_empty_today">امروز رویدادی ندارید.</string>
+    <string name="screen_calendar_no_matches">رویدادی با این مشخصات پیدا نشد.</string>
+    <string name="screen_calendar_empty_agenda">رویدادی ندارید.</string>
+    <string name="screen_calendar_event_total">%1$s رویداد</string>
+    <string name="screen_calendar_one_event">۱ رویداد</string>
+    <string name="screen_calendar_unavailable_type">نوع ناموجود (%1$s)</string>
+    <string name="error_calendar_agenda_partial">نمایش برخی رویدادها ممکن نبود.</string>
+    <string name="screen_calendar_earlier">در حال دریافت رویدادهای قبلی</string>
+    <string name="screen_calendar_later">در حال دریافت رویدادهای بعدی</string>
+    <string name="screen_calendar_status_done">انجام شده</string>
 </resources>

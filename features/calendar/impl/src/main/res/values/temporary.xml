@@ -52,4 +52,22 @@
     <string name="screen_calendar_loading">Loading events</string>
     <string name="error_calendar_period">Some dates have incomplete data.</string>
     <string name="screen_calendar_range">%1$s – %2$s</string>
+    <string name="screen_calendar_search">Search events…</string>
+    <string name="screen_calendar_filters">Event filters</string>
+    <string name="screen_calendar_type">Event type</string>
+    <string name="screen_calendar_status">Status</string>
+    <string name="screen_calendar_all">All</string>
+    <string name="action_calendar_apply">Apply filters</string>
+    <string name="action_calendar_clear">Clear</string>
+    <string name="screen_calendar_tomorrow">Tomorrow</string>
+    <string name="screen_calendar_empty_today">No events today.</string>
+    <string name="screen_calendar_no_matches">No matching events found.</string>
+    <string name="screen_calendar_empty_agenda">You have no events.</string>
+    <string name="screen_calendar_event_total">%1$s events</string>
+    <string name="screen_calendar_one_event">1 event</string>
+    <string name="screen_calendar_unavailable_type">Unavailable type (%1$s)</string>
+    <string name="error_calendar_agenda_partial">Some events could not be displayed.</string>
+    <string name="screen_calendar_earlier">Loading earlier events</string>
+    <string name="screen_calendar_later">Loading later events</string>
+    <string name="screen_calendar_status_done">Completed</string>
 </resources>

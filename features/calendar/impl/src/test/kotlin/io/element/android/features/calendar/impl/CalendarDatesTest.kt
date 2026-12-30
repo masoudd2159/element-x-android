@@ -71,7 +71,7 @@ class CalendarDatesTest : RobolectricTest() {
         assertThat(grid.endInclusive).isEqualTo(dates.fromPersian(1404, 2, 5))
         assertThat(grid.days()).hasSize(42)
         val anchor = dates.fromPersian(1404, 6, 31)
-        val selection = CalendarSelection().apply { calendar = true }
+        val selection = CalendarSelection().apply { tab = CalendarTab.Calendar }
         selection.page(1, anchor)
         assertThat(selection.date).isEqualTo(dates.fromPersian(1404, 7, 30))
         selection.page(-1, anchor)
@@ -90,16 +90,16 @@ class CalendarDatesTest : RobolectricTest() {
         val nowruz = LocalDate.parse("2025-03-21")
         val selection = CalendarSelection()
         selection.select(nowruz)
-        selection.calendar = true
+        selection.tab = CalendarTab.Calendar
         assertThat(selection.mode).isEqualTo(CalendarMode.Month)
         assertThat(selection.range(nowruz)?.days()).hasSize(42)
         selection.mode = CalendarMode.Year
         assertThat(selection.range(nowruz)).isNull()
         selection.mode = CalendarMode.Three
         assertThat(selection.range(nowruz)).isEqualTo(nowruz.minusDays(1)..nowruz.plusDays(1))
-        selection.calendar = false
+        selection.tab = CalendarTab.DailyDashboard
         assertThat(selection.range(nowruz)).isEqualTo(nowruz.minusDays(6)..nowruz)
-        selection.calendar = true
+        selection.tab = CalendarTab.Calendar
         assertThat(selection.mode).isEqualTo(CalendarMode.Three)
         assertThat(selection.date).isEqualTo(nowruz)
         selection.page(-1, nowruz)

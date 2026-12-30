@@ -31,7 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,7 +96,9 @@ private fun CalendarContent(state: CalendarDashboardState, modifier: Modifier) {
         val short = maxHeight < 280.dp * scale.coerceIn(1f, 1.8f)
         Column(Modifier.fillMaxSize()) {
             CalendarTabs(state, compact)
-            if (state.mode != null) {
+            if (state.tab == CalendarTab.Events && state.agenda != null) {
+                CalendarAgendaView(state, dates, state.agenda)
+            } else if (state.mode != null) {
                 CalendarBrowser(state, dates)
             } else if (short && this@BoxWithConstraints.maxWidth >= 660.dp && this@BoxWithConstraints.maxHeight >= 240.dp * scale.coerceAtLeast(1f)) {
                 Row(Modifier.fillMaxSize()) {
@@ -149,8 +152,8 @@ internal fun ColumnScope.EventList(
     dates: CalendarDates,
     day: Day?,
     compact: Boolean,
-    prefix: (@Composable () -> Unit)? = null,
     open: ((Meeting) -> Unit)? = null,
+    prefix: (@Composable () -> Unit)? = null,
 ) {
     val events = day?.events.orEmpty()
     val overview = state.mode == null
@@ -203,7 +206,7 @@ internal fun ColumnScope.EventList(
                     val failed = event.eventId in state.failed
                     val toggle = { state.eventSink(CalendarDashboardEvent.Toggle(event)) }
                     if (overview) {
-                        DashboardMeetingRow(event, state.date, dates, timeWidth, pending, failed, open = { summaryKey = event.key }, toggle = toggle)
+                        CalendarEventRow(event, state.date, dates, timeWidth, pending, failed, open = { summaryKey = event.key }, toggle = toggle)
                     } else {
                         MeetingRow(event, state.date, dates, maxParticipants, pending, failed, open, toggle)
                     }
@@ -229,7 +232,7 @@ internal fun ColumnScope.EventList(
                     EventSummary(meeting, dates) {
                         summaryKey = null
                         state.eventSink(CalendarDashboardEvent.OpenDay(state.date))
-                        state.eventSink(CalendarDashboardEvent.Tab(true))
+                        state.eventSink(CalendarDashboardEvent.Tab(CalendarTab.Calendar))
                     }
                 }
             }
@@ -238,7 +241,7 @@ internal fun ColumnScope.EventList(
 }
 
 @Composable
-private fun dashboardTimeWidth(dates: CalendarDates): Dp {
+internal fun dashboardTimeWidth(dates: CalendarDates): Dp {
     val measurer = rememberTextMeasurer()
     val style = ElementTheme.typography.fontBodySmMedium
     val allDay = stringResource(R.string.screen_calendar_all_day)
@@ -252,7 +255,7 @@ private fun dashboardTimeWidth(dates: CalendarDates): Dp {
 }
 
 @Composable
-private fun DashboardMeetingRow(
+internal fun CalendarEventRow(
     event: Meeting,
     date: LocalDate,
     dates: CalendarDates,
@@ -351,8 +354,12 @@ internal fun Occasions(day: Day, compact: Boolean) {
         Icon(null, Modifier.size(18.dp), colors.iconWarningPrimary, imageVector = CompoundIcons.Calendar())
         Text(stringResource(title), style = ElementTheme.typography.fontBodySmMedium, color = colors.textDecorative6)
         Text(
-            day.occasions.joinToString(" · "), Modifier.weight(1f), style = ElementTheme.typography.fontBodySmRegular,
-            color = colors.textDecorative6, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
+            day.occasions.joinToString(" · "),
+            Modifier.weight(1f),
+            style = ElementTheme.typography.fontBodySmRegular,
+            color = colors.textDecorative6,
+            maxLines = if (compact) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
         )
         Icon(null, Modifier.size(18.dp), colors.textDecorative6, imageVector = CompoundIcons.ChevronDown())
     }
@@ -556,21 +563,23 @@ private fun CompletionControl(event: Meeting, pending: Boolean, toggle: () -> Un
     val colors = ElementTheme.colors
     val label = stringResource(R.string.a11y_calendar_completion, event.title)
     Box(
-        Modifier.size(48.dp).semantics { contentDescription = label }.calendarFocus().toggleable(
-            value = event.completed,
+        Modifier.size(48.dp).semantics { contentDescription = label }.calendarFocus().triStateToggleable(
+            state = if (event.completionReported) ToggleableState(event.completed) else ToggleableState.Indeterminate,
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             enabled = event.canToggle && !pending,
             role = androidx.compose.ui.semantics.Role.Checkbox,
-            onValueChange = { toggle() },
+            onClick = toggle,
         ),
         contentAlignment = Alignment.Center,
     ) {
         when {
             pending -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             event.completed -> Icon(
-                null, Modifier.size(23.dp).background(colors.iconSuccessPrimary, CircleShape).padding(3.dp),
-                compoundColorsLight.iconOnSolidPrimary, imageVector = CompoundIcons.Check(),
+                null,
+                Modifier.size(23.dp).background(colors.iconSuccessPrimary, CircleShape).padding(3.dp),
+                compoundColorsLight.iconOnSolidPrimary,
+                imageVector = CompoundIcons.Check(),
             )
             else -> Spacer(Modifier.size(23.dp).border(1.dp, colors.borderInteractiveSecondary, CircleShape))
         }

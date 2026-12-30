@@ -15,8 +15,19 @@ import java.time.LocalTime
 class TimelineLayoutTest {
     private val date = LocalDate.parse("2025-03-20")
     private fun meeting(key: String, start: String, end: String) = Meeting(
-        key, key, LocalTime.parse(start), LocalTime.parse(end), date, date, null, null, null,
-        completed = false, canceled = false, recurring = true, eventId = "same-series",
+        key,
+        key,
+        LocalTime.parse(start),
+        LocalTime.parse(end),
+        date,
+        date,
+        null,
+        null,
+        null,
+        completed = false,
+        canceled = false,
+        recurring = true,
+        eventId = "same-series",
     )
 
     @Test

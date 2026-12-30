@@ -104,6 +104,7 @@ internal class CalendarDates(locale: Locale) {
         return digits(format.format(calendar.time))
     }
 
+    fun shortHeader(date: LocalDate) = format(date, if (persian) "EEEE، d MMMM" else "EEEE, d MMMM")
     fun header(date: LocalDate) = format(date, if (persian) "EEEE، d MMMM y" else "EEEE, d MMMM y")
     fun hijri(date: LocalDate) = format(date, "d MMMM y", "islamic-civil")
     fun gregorian(date: LocalDate) = format(date, "d MMMM y", "gregorian")

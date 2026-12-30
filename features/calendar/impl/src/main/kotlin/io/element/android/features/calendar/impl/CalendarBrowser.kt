@@ -39,7 +39,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -65,19 +64,21 @@ internal fun CalendarTabs(state: CalendarDashboardState, compact: Boolean) {
     val colors = ElementTheme.colors
     Row {
         listOf(R.string.screen_calendar_overview, R.string.screen_calendar_calendar, R.string.screen_calendar_events).forEachIndexed { index, id ->
-            val active = index == if (state.mode == null) 0 else 1
+            val tab = CalendarTab.entries[index]
+            val active = state.tab == tab
             Column(
-                Modifier.weight(1f).alpha(if (index == 2) 0.65f else 1f).calendarSelect(
+                Modifier.weight(1f).calendarSelect(
                     selected = active,
-                    enabled = index != 2,
                     role = androidx.compose.ui.semantics.Role.Tab,
-                ) { state.eventSink(CalendarDashboardEvent.Tab(index == 1)) },
+                ) { state.eventSink(CalendarDashboardEvent.Tab(tab)) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    stringResource(id), Modifier.padding(vertical = if (compact) 4.dp else 12.dp),
+                    stringResource(id),
+                    Modifier.padding(vertical = if (compact) 4.dp else 12.dp),
                     color = if (active) colors.textActionAccent else colors.textSecondary,
-                    textAlign = TextAlign.Center, style = ElementTheme.typography.fontBodySmMedium,
+                    textAlign = TextAlign.Center,
+                    style = ElementTheme.typography.fontBodySmMedium,
                 )
                 if (active) Spacer(Modifier.size(68.dp, 3.dp).background(colors.bgAccentRest, CircleShape))
             }
@@ -183,7 +184,8 @@ internal fun CalendarToolbar(state: CalendarDashboardState, dates: CalendarDates
             Icon(
                 stringResource(if (delta < 0) R.string.a11y_calendar_previous else R.string.a11y_calendar_next),
                 Modifier.width(action).height(48.dp).calendarClick { state.eventSink(CalendarDashboardEvent.Page(delta)) }.padding(9.dp),
-                colors.iconPrimary, imageVector = if (delta < 0) CompoundIcons.ChevronLeft() else CompoundIcons.ChevronRight(),
+                colors.iconPrimary,
+                imageVector = if (delta < 0) CompoundIcons.ChevronLeft() else CompoundIcons.ChevronRight(),
             )
         }
         Row(
@@ -192,8 +194,12 @@ internal fun CalendarToolbar(state: CalendarDashboardState, dates: CalendarDates
         ) {
             Arrow(-1)
             Text(
-                title, Modifier.weight(1f).semantics { contentDescription = titles.first() },
-                textAlign = TextAlign.Center, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title,
+                Modifier.weight(1f).semantics { contentDescription = titles.first() },
+                textAlign = TextAlign.Center,
+                style = style,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Arrow(1)
             Box(
@@ -209,7 +215,8 @@ internal fun CalendarToolbar(state: CalendarDashboardState, dates: CalendarDates
             Row(
                 Modifier.width(selector).background(colors.bgAccentRest.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
                     .calendarClick(onClick = choose).padding(vertical = 7.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (iconMode) {
                     Icon(label, Modifier.size(20.dp), colors.textActionAccent, imageVector = mode.icon())
@@ -244,7 +251,8 @@ private fun ModePicker(active: CalendarMode, choose: (CalendarMode) -> Unit) {
             Row(
                 Modifier.fillMaxWidth().background(if (selected) colors.bgAccentRest.copy(alpha = 0.1f) else Color.Transparent, RoundedCornerShape(14.dp))
                     .calendarSelect(selected) { choose(mode) }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Icon(null, Modifier.size(22.dp), colors.iconSecondary, imageVector = icon)
                 Column(Modifier.weight(1f)) {
@@ -312,8 +320,13 @@ internal fun EventSummary(event: Meeting, dates: CalendarDates, open: () -> Unit
             },
             if (event.recurring) stringResource(R.string.screen_calendar_repeat) else null,
             if (event.canceled) stringResource(R.string.screen_calendar_cancelled) else null,
-            if (event.completed) stringResource(R.string.screen_calendar_completed)
-            else if (event.completionKnown) stringResource(R.string.screen_calendar_pending) else null,
+            if (event.completed) {
+                stringResource(R.string.screen_calendar_completed)
+            } else if (event.completionKnown) {
+                stringResource(R.string.screen_calendar_pending)
+            } else {
+                null
+            },
         )
         if (details.isNotEmpty()) Text(details.joinToString(" · "), color = ElementTheme.colors.textSecondary)
         CalendarAction(stringResource(R.string.screen_calendar_day), open)
