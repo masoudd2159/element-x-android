@@ -78,7 +78,7 @@ internal fun CalendarTabs(state: CalendarDashboardState, compact: Boolean) {
                     Modifier.padding(vertical = if (compact) 4.dp else 12.dp),
                     color = if (active) colors.textActionAccent else colors.textSecondary,
                     textAlign = TextAlign.Center,
-                    style = ElementTheme.typography.fontBodySmMedium,
+                    style = ElementTheme.typography.fontBodyMdMedium,
                 )
                 if (active) Spacer(Modifier.size(68.dp, 3.dp).background(colors.bgAccentRest, CircleShape))
             }
@@ -124,6 +124,14 @@ internal fun CalendarBrowser(state: CalendarDashboardState, dates: CalendarDates
         }
     }
     if (sheet == null) return
+    val summary = sheet as? CalendarSheet.Summary
+    if (summary != null) {
+        LaunchedEffect(summary) {
+            state.dashboard?.get(summary.date)?.events?.find { it.key == summary.key }?.let { state.manager.state.open(it, summary.date) }
+            sheet = null
+        }
+        return
+    }
     val live by rememberUpdatedState(state)
     ModalBottomSheet(
         onDismissRequest = { sheet = null },
@@ -141,17 +149,7 @@ internal fun CalendarBrowser(state: CalendarDashboardState, dates: CalendarDates
                 sink(CalendarDashboardEvent.Mode(it))
             }
             is CalendarSheet.Agenda -> AgendaSheet(live, dates, current.date) { sheet = it }
-            is CalendarSheet.Summary -> {
-                val event = live.dashboard?.get(current.date)?.events?.find { it.key == current.key }
-                if (event == null) {
-                    LaunchedEffect(current) { sheet = null }
-                } else {
-                    EventSummary(event, dates) {
-                        sheet = null
-                        sink(CalendarDashboardEvent.OpenDay(current.date))
-                    }
-                }
-            }
+            is CalendarSheet.Summary -> Unit
         }
     }
 }
@@ -269,15 +267,17 @@ private fun ModePicker(active: CalendarMode, choose: (CalendarMode) -> Unit) {
 private fun AgendaSheet(state: CalendarDashboardState, dates: CalendarDates, date: LocalDate, show: (CalendarSheet?) -> Unit) {
     val day = state.dashboard?.get(date)
     val events = day?.events.orEmpty()
-    val maxParticipants = events.maxOfOrNull { it.participantCount ?: 0 } ?: 0
+    val width = dashboardTimeWidth(dates)
     LazyColumn(Modifier.fillMaxWidth()) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text(dates.header(date), style = ElementTheme.typography.fontHeadingSmMedium)
-                CalendarAction(stringResource(R.string.screen_calendar_day), {
-                    show(null)
-                    state.eventSink(CalendarDashboardEvent.OpenDay(date))
-                })
+                if (state.mode != CalendarMode.Day || state.date != date) {
+                    CalendarAction(stringResource(R.string.screen_calendar_show_day)) {
+                        show(null)
+                        state.eventSink(CalendarDashboardEvent.OpenDay(date))
+                    }
+                }
                 if (day != null) OccasionDetails(day)
                 if (day?.incomplete == true) Text(stringResource(R.string.error_calendar_partial))
                 if (state.dashboard != null && events.isEmpty() && day?.incomplete != true) Text(stringResource(R.string.screen_calendar_empty))
@@ -285,50 +285,9 @@ private fun AgendaSheet(state: CalendarDashboardState, dates: CalendarDates, dat
             }
         }
         items(events, key = { it.key }) { event ->
-            MeetingRow(event, date, dates, maxParticipants, event.eventId in state.pending, event.eventId in state.failed, {
-                show(CalendarSheet.Summary(date, it.key))
+            CalendarEventRow(event, date, dates, width, event.target in state.pending, event.target in state.failed, {
+                show(CalendarSheet.Summary(date, event.key))
             }) { state.eventSink(CalendarDashboardEvent.Toggle(event)) }
         }
-    }
-}
-
-@Composable
-internal fun EventSummary(event: Meeting, dates: CalendarDates, open: () -> Unit) {
-    val fonts = ElementTheme.typography
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.size(44.dp, 4.dp).background(event.color?.let { Color(it) } ?: ElementTheme.colors.bgAccentRest, CircleShape))
-        Text(event.title, style = fonts.fontHeadingSmMedium)
-        val first = dates.full(event.occurrence)
-        val last = dates.full(event.through)
-        if (event.allDay) {
-            Text(if (first == last) first else "$first – $last")
-            Text(stringResource(R.string.screen_calendar_all_day))
-        } else {
-            val start = dates.digits(event.start.toString().take(5))
-            val end = dates.digits(event.finish.toString().take(5))
-            Text("$first   $start – ${if (first == last) "" else last} $end")
-        }
-        val details = listOfNotNull(
-            event.type,
-            when (event.role) {
-                Role.Invitee -> stringResource(R.string.screen_calendar_invitee)
-                Role.Organizer -> stringResource(R.string.screen_calendar_organizer)
-                null -> null
-            },
-            event.participantCount?.let {
-                if (it == 1) stringResource(R.string.a11y_calendar_one) else stringResource(R.string.a11y_calendar_group, dates.digits(it))
-            },
-            if (event.recurring) stringResource(R.string.screen_calendar_repeat) else null,
-            if (event.canceled) stringResource(R.string.screen_calendar_cancelled) else null,
-            if (event.completed) {
-                stringResource(R.string.screen_calendar_completed)
-            } else if (event.completionKnown) {
-                stringResource(R.string.screen_calendar_pending)
-            } else {
-                null
-            },
-        )
-        if (details.isNotEmpty()) Text(details.joinToString(" · "), color = ElementTheme.colors.textSecondary)
-        CalendarAction(stringResource(R.string.screen_calendar_day), open)
     }
 }

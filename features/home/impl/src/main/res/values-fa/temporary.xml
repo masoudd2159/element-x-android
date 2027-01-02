@@ -5,4 +5,5 @@
     <string name="screen_home_tab_calendar">تقویم</string>
     <string name="screen_home_tab_task_management">مدیریت وظایف</string>
     <string name="screen_home_start_chat">شروع چت</string>
+    <string name="screen_home_create_event">ایجاد رویداد</string>
 </resources>

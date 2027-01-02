@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
-import io.element.android.libraries.designsystem.theme.components.ModalBottomSheet
 import io.element.android.libraries.designsystem.theme.components.Text
 import java.time.LocalDate
 
@@ -146,7 +145,6 @@ private fun TrackAgenda(list: LazyListState, window: AgendaWindow, selection: Ag
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AgendaList(state: CalendarDashboardState, dates: CalendarDates, window: AgendaWindow, list: LazyListState) {
-    var selected by remember { mutableStateOf<AgendaRow?>(null) }
     val width = dashboardTimeWidth(dates)
     val content = window.content
     LazyColumn(Modifier.fillMaxSize(), state = list) {
@@ -165,28 +163,14 @@ private fun AgendaList(state: CalendarDashboardState, dates: CalendarDates, wind
                     row.date,
                     dates,
                     width,
-                    event.eventId in state.pending,
-                    event.eventId in state.failed,
-                    open = { selected = row },
+                    event.target in state.pending,
+                    event.target in state.failed,
+                    open = { state.manager.state.open(event, row.date) },
                     toggle = { state.eventSink(CalendarDashboardEvent.Toggle(event)) },
                 )
             }
         }
         item("future", "boundary") { AgendaBoundary(window, Edge.Future) }
-    }
-    selected?.let { row ->
-        val current = remember(content, row) { content.days.find { it.date == row.date }?.events?.find { it.key == row.key } }
-        if (current == null) {
-            LaunchedEffect(row) { selected = null }
-        } else {
-            ModalBottomSheet(onDismissRequest = { selected = null }, scrollable = false, containerColor = ElementTheme.colors.bgCanvasDefault) {
-                EventSummary(current.meeting, dates) {
-                    selected = null
-                    state.eventSink(CalendarDashboardEvent.OpenDay(row.date))
-                    state.eventSink(CalendarDashboardEvent.Tab(CalendarTab.Calendar))
-                }
-            }
-        }
     }
 }
 

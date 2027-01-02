@@ -5,4 +5,5 @@
     <string name="screen_home_tab_calendar">Calendar</string>
     <string name="screen_home_tab_task_management">Task Management</string>
     <string name="screen_home_start_chat">Start Chat</string>
+    <string name="screen_home_create_event">Create event</string>
 </resources>

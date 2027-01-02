@@ -14,6 +14,7 @@ plugins {
 }
 
 android {
+    buildFeatures.buildConfig = true
     testOptions.unitTests.isIncludeAndroidResources = true
     namespace = "io.element.android.features.calendar.impl"
 }
@@ -26,6 +27,7 @@ dependencies {
     implementation(projects.libraries.androidutils)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.matrix.api)
+    implementation(projects.libraries.usersearch.api)
     implementation(projects.libraries.network)
     implementation(projects.libraries.poopakBrandconfig)
     implementation(projects.libraries.poopakAuth)
@@ -37,6 +39,7 @@ dependencies {
     implementation(libs.network.retrofit)
 
     testCommonDependencies(libs, true)
+    testImplementation(libs.network.mockwebserver)
     testImplementation(projects.features.calendar.test)
     testImplementation(projects.libraries.matrix.test)
     testImplementation(projects.libraries.sessionStorage.test)

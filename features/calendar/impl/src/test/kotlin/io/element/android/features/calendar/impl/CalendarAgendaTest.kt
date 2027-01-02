@@ -168,11 +168,11 @@ class CalendarAgendaTest {
 
     @Test
     fun completionKeepsOrderOrInvalidatesShiftedOffsets() = runBlocking {
-        for (status in listOf(null, false)) {
+        for (status in listOf(null, false, true)) {
             val window = AgendaWindow(AgendaQuery(completed = status), today)
             window.accept(Edge.Past, -1, empty)
-            window.accept(Edge.Future, 0, AgendaPage(listOf(event("one"), event("two")), 2))
-            window.completed("one", true)
+            window.accept(Edge.Future, 0, AgendaPage(listOf(event("one"), event("two")).map { it.copy(completed = status == true) }, 2))
+            window.completed(event("one").target, status != true)
             val rows = window.content.days.single().events
             if (status == null) {
                 assertThat(rows.map { it.meeting.key }).containsExactly("one", "two").inOrder()
@@ -321,13 +321,21 @@ class CalendarAgendaTest {
         }
         api.agendaResponse = { _, _, _ -> Envelope(false, message = "هیچ رویدادی پیدا نشد") }
         assertThat(repo.agenda(AgendaQuery("abc"), 0)).isEqualTo(empty)
-        assertThat(runCatching { repo.agenda(query, 0) }.exceptionOrNull()).isInstanceOf(BusinessFailure::class.java)
+        assertThat(repo.agenda(query, 0)).isEqualTo(empty)
         api.agendaResponse = { _, _, _ ->
             val body = """{"isSuccess":false,"errors":["هیچ رویدادی پیدا نشد."]}"""
             throw retrofit2.HttpException(retrofit2.Response.error<Unit>(404, body.toResponseBody()))
         }
         assertThat(repo.agenda(AgendaQuery(type = 3), -1)).isEqualTo(empty)
-        for (message in listOf("no event", "account not found")) {
+        assertThat(repo.agenda(query, -1)).isEqualTo(empty)
+        for (code in listOf(401, 403, 500)) {
+            api.agendaResponse = { _, _, _ ->
+                val body = """{"isSuccess":false,"message":"No events found"}"""
+                throw retrofit2.HttpException(retrofit2.Response.error<Unit>(code, body.toResponseBody()))
+            }
+            assertThat(runCatching { repo.agenda(query, 0) }.isFailure).isTrue()
+        }
+        for (message in listOf("no event", "account not found", "not found")) {
             api.agendaResponse = { _, _, _ -> Envelope(false, message = message) }
             assertThat(runCatching { repo.agenda(AgendaQuery("abc"), 0) }.exceptionOrNull()).isInstanceOf(BusinessFailure::class.java)
         }
@@ -348,5 +356,46 @@ class CalendarAgendaTest {
         assertThat(window.future.loading).isTrue()
         window.accept(Edge.Future, 0, empty)
         assertThat(window.content.days.single().events.single().meeting.title).isEqualTo("updated")
+    }
+
+    @Test
+    fun unfilteredEmptyEdgesSettleIndependentlyAndStayClosed() = runBlocking {
+        for (populated in listOf(null, Edge.Past, Edge.Future)) {
+            val window = AgendaWindow(query, today)
+            for (edge in Edge.entries) {
+                val page = if (edge == populated) AgendaPage(listOf(event("only")), 1) else empty
+                window.accept(edge, window[edge].page, page)
+                assertThat(window.restoring).isEqualTo(edge == Edge.Past)
+                window.request(edge)
+                assertThat(window[edge].loading).isFalse()
+                assertThat(window[edge].end).isTrue()
+                assertThat(window[edge].error).isNull()
+            }
+            assertThat(window.content.days.isEmpty()).isEqualTo(populated == null)
+        }
+    }
+
+    @Test
+    fun mutationKeepsFilteredSearchAndMovesDeletedAnchorToNeighbour() = runBlocking {
+        val filter = AgendaQuery("test", 2, false)
+        val window = AgendaWindow(filter, today)
+        val first = event("first")
+        window.accept(Edge.Past, -1, empty)
+        window.accept(Edge.Future, 0, AgendaPage(listOf(first, event("second")), 2))
+        val selection = AgendaSelection().apply {
+            search = true
+            text = "test"
+            query = filter
+            anchor = AgendaAnchor(window.content.days.single().events.first().key, today, 17, 0)
+        }
+        val presenter = CalendarAgendaPresenter(null, selection, window)
+        presenter.afterMutation(EventChange(first, EventScope.Single))
+        val retained = requireNotNull(presenter.window).content.days.single().events.single()
+        assertThat(retained.meeting.eventId).isEqualTo("second")
+        assertThat(selection.anchor).isEqualTo(AgendaAnchor(retained.key, today, 17, 0))
+        assertThat(selection.query).isEqualTo(filter)
+        assertThat(selection.text).isEqualTo("test")
+        assertThat(selection.search).isTrue()
+        assertThat(window).isNotSameInstanceAs(presenter.window)
     }
 }

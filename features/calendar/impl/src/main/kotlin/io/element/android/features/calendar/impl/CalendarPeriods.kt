@@ -29,6 +29,7 @@ internal class CalendarSelection {
     var date by mutableStateOf<LocalDate?>(null)
     var tab by mutableStateOf(CalendarTab.DailyDashboard)
     val agenda = AgendaSelection()
+    val events = EventSession()
     var mode by mutableStateOf(CalendarMode.Month)
     var focus by mutableIntStateOf(0)
     val scroll = TimelinePosition()
@@ -74,6 +75,18 @@ internal class CalendarSelection {
 
 // Retain only the last viewport per scale in this session, in civil minutes rather than pixels.
 internal class TimelinePosition {
+    private var requested: Pair<LocalDate, Float>? = null
+
+    fun request(date: LocalDate, minute: Float) {
+        requested = date to minute
+    }
+
+    fun consume(date: LocalDate): Float? {
+        val target = requested
+        requested = null
+        return target?.takeIf { it.first == date }?.second
+    }
+
     private val positions = mutableMapOf<CalendarMode, Pair<LocalDate, Float>>()
     fun save(mode: CalendarMode, date: LocalDate, minute: Float) {
         positions[mode] = date to minute

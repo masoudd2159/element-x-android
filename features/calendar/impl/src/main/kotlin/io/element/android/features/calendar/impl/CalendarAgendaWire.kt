@@ -98,9 +98,11 @@ private fun String.isNoEventsMessage(): Boolean {
 }
 
 internal fun Envelope.isEmptyAgendaResult(): Boolean {
-    if (isSuccess == true || (data != null && data != JsonNull && (data !is JsonArray || data.isNotEmpty()))) return false
+    if (isSuccess != false || (data != null && data != JsonNull && (data !is JsonArray || data.isNotEmpty()))) return false
+    if (errors != null && errors != JsonNull && errors !is JsonArray) return false
     val reasons = errors as? JsonArray
     if (!reasons.isNullOrEmpty()) {
+        if (!message.isNullOrBlank() && !message.isNoEventsMessage()) return false
         return reasons.all { error ->
             val reason = when (error) {
                 is JsonPrimitive -> error.content

@@ -29,10 +29,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -124,8 +126,10 @@ class CalendarDashboardViewTest : RobolectricTest() {
         onNodeWithText(meeting.title, useUnmergedTree = true).performScrollTo().performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
             assertThat(it(layouts)).isTrue()
         }
-        assertThat(layouts.single().lineCount).isEqualTo(1)
-        assertThat(layouts.single().isLineEllipsized(0)).isTrue()
+        // Large text gets three lines before truncating an exceptionally long title.
+        assertThat(layouts.single().lineCount).isEqualTo(3)
+        assertThat(layouts.single().isLineEllipsized(0)).isFalse()
+        assertThat(layouts.single().isLineEllipsized(2)).isTrue()
         onNodeWithText("22:00").performScrollTo().assertIsDisplayed()
         onNodeWithText("24:00").assertIsDisplayed()
         onNodeWithText("09:00").assertDoesNotExist()
@@ -209,8 +213,8 @@ class CalendarDashboardViewTest : RobolectricTest() {
         }
         onNodeWithContentDescription("Review, 09:00 – 10:00").assertIsDisplayed().performClick()
         onNodeWithText("Planning", substring = true).assertIsDisplayed()
-        onNodeWithText("Day").performClick()
-        runOnIdle { assertThat(actions).containsExactly(CalendarDashboardEvent.OpenDay(date)) }
+        onNodeWithContentDescription("Show in calendar").performClick()
+        runOnIdle { assertThat(actions).containsExactly(CalendarDashboardEvent.OpenDay(date, LocalTime.of(9, 0))) }
     }
 
     private val anchor = LocalDate.parse("2025-03-21")
@@ -310,7 +314,7 @@ class CalendarDashboardViewTest : RobolectricTest() {
         onNodeWithText("Workshop").performClick()
         onNodeWithText("Invited", substring = true).assertIsDisplayed()
         onNodeWithText("4 participants", substring = true).assertIsDisplayed()
-        onNodeWithText("Recurring", substring = true).assertIsDisplayed()
+        onNodeWithText("Event recurrence").assertIsDisplayed()
     }
 
     @Test
@@ -323,7 +327,7 @@ class CalendarDashboardViewTest : RobolectricTest() {
             ElementPreview {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     CalendarDashboardView(
-                        CalendarDashboardState(anchor, anchor, mapOf(anchor to day), loading = false, pending = setOf(timed.eventId)),
+                        CalendarDashboardState(anchor, anchor, mapOf(anchor to day), loading = false, pending = setOf(timed.target)),
                     )
                 }
             }
@@ -361,13 +365,16 @@ class CalendarDashboardViewTest : RobolectricTest() {
         onNodeWithText("Planning").assertDoesNotExist()
         onNodeWithContentDescription("Completion of Planning").assertDoesNotExist()
         onNode(hasText("2") and hasAnyAncestor(hasContentDescription(dates.header(anchor), substring = true))).performClick()
-        onNodeWithText("Starts").assertIsDisplayed()
+        onNodeWithText("Starts").assertDoesNotExist()
         onNodeWithText("09:15").assertIsDisplayed()
+        onNodeWithText("24:00").assertIsDisplayed()
         onNodeWithText("10:30").assertDoesNotExist()
-        onNodeWithText("Cancelled", substring = true).assertIsDisplayed()
-        onNodeWithText("Organiser", substring = true).assertIsDisplayed()
-        onNodeWithContentDescription("Recurring").assertIsDisplayed()
-        onNodeWithContentDescription("One participant").assertIsDisplayed()
+        onNodeWithText("Cancelled", substring = true).assertDoesNotExist()
+        onNodeWithText("Organiser", substring = true).assertDoesNotExist()
+        onNodeWithContentDescription("Recurring").assertDoesNotExist()
+        onNodeWithContentDescription("One participant").assertDoesNotExist()
+        onNodeWithText("Planning").performClick()
+        onNodeWithText("Event details").assertIsDisplayed()
     }
 
     @Test
@@ -454,5 +461,71 @@ class CalendarDashboardViewTest : RobolectricTest() {
         onNode(hasText("۲") and hasAnyAncestor(label)).assertIsDisplayed()
         cell.performTouchInput { click(Offset(4f, 5f)) }
         runOnIdle { assertThat(actions).containsExactly(CalendarDashboardEvent.Select(last)) }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h720dp-notnight-mdpi")
+    fun longPressCreatesOnPressedDayWithoutShortClick() = runAndroidComposeUiTest {
+        val date = LocalDate.parse("2025-03-21")
+        val actions = mutableListOf<CalendarDashboardEvent>()
+        setSafeContent {
+            ElementPreview {
+                CalendarDashboardView(CalendarDashboardState(date, date, emptyMap(), loading = false) { actions.add(it) })
+            }
+        }
+        onNodeWithText("30").performTouchInput { longClick() }
+        runOnIdle { assertThat(actions).containsExactly(CalendarDashboardEvent.CreateOnDate(date.minusDays(1))) }
+    }
+
+    @Test
+    @Config(qualifiers = "fa-rIR-ldrtl-w360dp-h800dp-night-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun persianDashboardScalesTimeAndTitleWithoutOverlap() = runAndroidComposeUiTest {
+        val scale = mutableStateOf(0.75f)
+        val event = timed.copy(title = "آموزش", type = "جلسه")
+        val day = Day(false, emptyList(), listOf(event))
+        val state = CalendarDashboardState(anchor, anchor, mapOf(anchor to day), loading = false)
+        setSafeContent {
+            ElementPreview {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalDensity provides Density(1f, scale.value)) {
+                    CalendarDashboardView(state)
+                }
+            }
+        }
+        var previous = 0f
+        for (factor in listOf(0.75f, 1f, 1.375f, 1.3f * 1.375f, 1.5f * 1.375f, 2f * 1.375f)) {
+            runOnIdle { scale.value = factor }
+            val title = onNodeWithText(event.title, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            val time = onNodeWithText("۰۹:۱۵", useUnmergedTree = true)
+            val bounds = title.fetchSemanticsNode().boundsInRoot
+            assertThat(bounds.height).isGreaterThan(previous)
+            previous = bounds.height
+            assertThat(time.fetchSemanticsNode().boundsInRoot.left).isGreaterThan(bounds.right)
+            for (node in listOf(title, time)) {
+                val result = mutableListOf<TextLayoutResult>()
+                node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertThat(it(result)).isTrue() }
+                assertThat(result.single().hasVisualOverflow).isFalse()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "fa-rIR-ldrtl-w320dp-h800dp-night-mdpi")
+    fun persianDashboardWeekSwipeAtLargeScale() = runAndroidComposeUiTest {
+        val actions = mutableListOf<LocalDate>()
+        setSafeContent {
+            ElementPreview {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalDensity provides Density(1f, 1.5f * 22 / 16)) {
+                    CalendarDashboardView(CalendarDashboardState(anchor, anchor, emptyMap(), loading = false) {
+                        if (it is CalendarDashboardEvent.Select) actions.add(it.date)
+                    })
+                }
+            }
+        }
+        val dates = CalendarDates(Locale.forLanguageTag("fa-IR"))
+        val middle = anchor.week().start.plusDays(3)
+        val y = onNodeWithContentDescription(dates.header(middle), substring = true).fetchSemanticsNode().boundsInRoot.center.y
+        onRoot().performTouchInput { swipe(Offset(12f, y), Offset(310f, y), 350) }
+        runOnIdle { assertThat(actions).containsExactly(anchor.plusWeeks(1)) }
     }
 }

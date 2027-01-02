@@ -25,6 +25,35 @@ internal data class Day(val holiday: Boolean, val occasions: List<String>, val e
 internal enum class Role { Organizer, Invitee }
 internal enum class Segment { Single, Starts, Continues, Ends }
 
+internal enum class CompletionPermission { Granted, Denied, Missing, Unspecified, Invalid }
+
+// Built once per published snapshot. A move between snapshots is not a second occurrence.
+internal class OccurrenceIndex(events: Sequence<Meeting>) {
+    private val first = mutableMapOf<String, CompletionTarget>()
+    private val repeated = mutableSetOf<String>()
+    private val conflicts = mutableSetOf<String>()
+
+    init {
+        for (event in events) {
+            val target = event.target
+            if (event.recurring) repeated.add(target.id)
+            if (first.getOrPut(target.id) { target } != target) conflicts.add(target.id)
+        }
+    }
+
+    fun ambiguous(event: Meeting): Boolean {
+        val target = event.target
+        val other = first[target.id] ?: return false
+        return target.id in conflicts || (other != target && (event.recurring || target.id in repeated))
+    }
+}
+
+internal data class CompletionTarget(val id: String, val occurrence: LocalDate, val start: LocalTime?)
+
+internal fun completionLog(message: String) {
+    if (BuildConfig.DEBUG) timber.log.Timber.tag("CalendarCompletion").d(message)
+}
+
 internal data class Meeting(
     val key: String,
     val title: String,
@@ -43,8 +72,11 @@ internal data class Meeting(
     val participantCount: Int? = null,
     val completionKnown: Boolean = true,
     val completionReported: Boolean = true,
+    val completionPermission: CompletionPermission = CompletionPermission.Granted,
 ) {
-    val canToggle = completionKnown && !recurring && !canceled && role != null && CalendarIdentity.validId(eventId)
+    val completionAllowed: Boolean get() = completionPermission == CompletionPermission.Granted
+    val target = CompletionTarget(eventId.lowercase(), occurrence, start)
+    val canToggle = completionKnown && completionReported && completionAllowed && !canceled && CalendarIdentity.validId(eventId)
     val allDay = start == null || (start == LocalTime.MIDNIGHT && finish?.hour == 23 && finish.minute == 59)
     val through = if (occurrence == first) last else occurrence
 
@@ -59,13 +91,11 @@ internal data class Meeting(
     }
 }
 
-internal fun Dashboard.withCompletion(id: String, completed: Boolean): Dashboard = mapValues { (_, day) ->
-    if (day.events.none { it.eventId == id }) {
+internal fun Dashboard.withCompletion(target: CompletionTarget, completed: Boolean): Dashboard = mapValues { (_, day) ->
+    if (day.events.none { it.target == target }) {
         day
     } else {
-        day.copy(
-        events = day.events.map { if (it.eventId == id && !it.recurring) it.copy(completed = completed) else it },
-    )
+        day.copy(events = day.events.map { if (it.target == target) it.copy(completed = completed) else it })
     }
 }
 
@@ -97,7 +127,7 @@ private fun JsonObject.flag(name: String) = get(name) == JsonPrimitive(true)
 private fun JsonObject.rows(name: String) = (get(name) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 private fun JsonObject.hasValue(name: String) = get(name)?.let { it != JsonNull } == true
 
-private fun JsonObject.date(name: String): LocalDate? {
+internal fun JsonObject.date(name: String): LocalDate? {
     val raw = text(name)?.takeIf { it.length in 10..40 && it[4] == '-' } ?: return null
     return try {
         if (raw.length == 10) LocalDate.parse(raw) else LocalDate.from(DateTimeFormatter.ISO_DATE_TIME.parse(raw.replace(' ', 'T')))
@@ -190,6 +220,7 @@ internal fun JsonObject.meeting(bucket: LocalDate, identity: CalendarIdentity, f
     val recurrenceType = (get("recurrence") as? JsonObject)?.number("type")
     val recurring = recurrenceType in 1..4
     val creator = get("creator") as? JsonObject
+    val role = identity.role(creator, rows("attendant").mapNotNull { it["user"] as? JsonObject })
     // The server normally supplies occurrence dates. If a series instead carries its original
     // interval, retain only the observed bucket. Never extrapolate a recurrence pattern.
     val occurrence = if (recurring && bucket !in first..last) bucket else first
@@ -203,7 +234,7 @@ internal fun JsonObject.meeting(bucket: LocalDate, identity: CalendarIdentity, f
         last,
         detail?.text("title") ?: fallback?.text("title"),
         detail?.color() ?: fallback?.color(),
-        identity.role(creator, rows("attendant").mapNotNull { it["user"] as? JsonObject }),
+        role,
         flag("isCompleted"),
         flag("isCanceled"),
         recurring,
@@ -211,7 +242,15 @@ internal fun JsonObject.meeting(bucket: LocalDate, identity: CalendarIdentity, f
         eventId = id,
         participantCount = CalendarIdentity.participantCount(creator, get("attendant")),
         completionReported = get("isCompleted") in listOf(JsonPrimitive(true), JsonPrimitive(false)),
-        completionKnown = (!hasValue("recurrence") || recurrenceType == 0) &&
+        // Web gates both directions on an explicit grant. Identity alone is only a display hint.
+        completionPermission = when (get("isDeletable")) {
+            JsonPrimitive(true) -> CompletionPermission.Granted
+            JsonPrimitive(false) -> CompletionPermission.Denied
+            null -> CompletionPermission.Missing
+            JsonNull -> CompletionPermission.Unspecified
+            else -> CompletionPermission.Invalid
+        },
+        completionKnown = (!hasValue("recurrence") || recurrenceType in 0..4) &&
             get("isCompleted") in listOf(JsonPrimitive(true), JsonPrimitive(false)) &&
             (!hasValue("isCanceled") || get("isCanceled") == JsonPrimitive(false)),
     )

@@ -7,6 +7,9 @@
 
 package io.element.android.features.calendar.impl
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.sessionstorage.api.SessionData
@@ -32,12 +35,14 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import okhttp3.RequestBody
 import poopak.android.auth.PoopakJwtRepository
 import poopak.android.auth.httpsRoot
 import poopak.android.auth.poopakCredentials
 import poopak.android.brandconfig.BrandHosts
 import retrofit2.HttpException
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -57,6 +62,25 @@ internal class Login(val token: String)
 internal class Ticket(@SerialName("access_token") val accessToken: String? = null)
 
 internal interface CalendarApi {
+    @GET("tms/Calendar/api/Events/Get/{eventId}")
+    suspend fun details(@Header("Authorization") bearer: String, @Path("eventId") id: String): Envelope
+
+    @POST("tms/Calendar/api/Events/CreateForMyself")
+    suspend fun create(@Header("Authorization") bearer: String, @Body body: RequestBody): Envelope
+
+    @PUT("tms/Calendar/api/Events/Update/{eventId}")
+    suspend fun update(@Header("Authorization") bearer: String, @Path("eventId") id: String, @Body body: UpdateEventDto): Envelope
+
+    @DELETE("tms/Calendar/api/Events/Delete/{eventId}")
+    suspend fun delete(@Header("Authorization") bearer: String, @Path("eventId") id: String, @Query("scope") scope: Int): Envelope
+
+    @PUT("tms/Calendar/api/Events/SetReminder/{eventId}")
+    suspend fun remind(
+        @Header("Authorization") bearer: String,
+        @Path("eventId") id: String,
+        @Query("reminderBeforeStartMin") minutes: Int,
+    ): Envelope
+
     @POST("tms/api/Account/PoopakLogin")
     suspend fun login(@Body credentials: Login): Ticket
 
@@ -75,10 +99,10 @@ internal interface CalendarApi {
     suspend fun dashboard(@Header("Authorization") bearer: String, @Query("from") from: String, @Query("to") to: String): Envelope
 
     @PUT("tms/Calendar/api/Events/Complete/{eventId}")
-    suspend fun complete(@Header("Authorization") bearer: String, @Path("eventId") eventId: String): Envelope
+    suspend fun complete(@Header("Authorization") bearer: String, @Path("eventId") eventId: String): retrofit2.Response<Envelope>
 
     @PUT("tms/Calendar/api/Events/InComplete/{eventId}")
-    suspend fun incomplete(@Header("Authorization") bearer: String, @Path("eventId") eventId: String): Envelope
+    suspend fun incomplete(@Header("Authorization") bearer: String, @Path("eventId") eventId: String): retrofit2.Response<Envelope>
 
     @GET("tms/Calendar/api/Events/GetEventTypes")
     suspend fun types(@Header("Authorization") bearer: String): Envelope
@@ -133,7 +157,8 @@ internal class CalendarRepository(
     private val freshness: Duration = 5.minutes,
     private val jwt: suspend () -> String,
 ) {
-    private class Cached(val dashboard: Dashboard, val loaded: TimeMark) {
+    private data class Cached(val dashboard: Dashboard, val loaded: TimeMark, val stale: Boolean = false) {
+        val occurrences = OccurrenceIndex(dashboard.values.asSequence().flatMap { it.events })
         val complete = dashboard.values.none { it.incomplete }
     }
 
@@ -142,12 +167,30 @@ internal class CalendarRepository(
     }
 
     private val cache = LinkedHashMap<ClosedRange<LocalDate>, Cached>(8, 0.75f, true)
+    private var snapshots by mutableStateOf(emptyList<Cached>())
+
+    // Called with the cache lock held. Compose readers never acquire the lock.
+    private fun publishSnapshots() {
+        snapshots = cache.values.toList()
+    }
+
+    private class DetailRead(val id: String) {
+        var superseded = false
+    }
+
     private var generation: Generation? = Generation()
 
     private inner class Generation {
         val pending = mutableMapOf<ClosedRange<LocalDate>, Deferred<Dashboard>>()
         val reads = mutableListOf<Read>()
         val writes = mutableMapOf<String, Job>()
+        val details = mutableSetOf<DetailRead>()
+
+        fun beginWrite(id: String, job: Job) {
+            writes[id] = job
+            details.forEach { if (it.id == id) it.superseded = true }
+        }
+
         var revision = 0L
         private val authLock = Mutex()
         private var ticket: Ticket? = null
@@ -224,13 +267,13 @@ internal class CalendarRepository(
             } catch (e: AuthenticationFailure) {
                 throw e
             } catch (_: Exception) {
-                emptyList()
+                types.orEmpty()
             }
         }
 
         suspend fun fetch(read: Read): Dashboard {
             val range = read.range
-            while (true) {
+            repeat(3) {
                 val before = synchronized(cache) { revision }
                 val (login, envelope) = authenticated { api.dashboard(it, range.start.toString(), range.endInclusive.toString()) }
                 val rows = envelope.items()
@@ -269,6 +312,8 @@ internal class CalendarRepository(
                     return result
                 }
             }
+            // Repeatedly superseded reads must yield to a user-initiated refresh.
+            throw MalformedDashboard()
         }
     }
 
@@ -282,7 +327,7 @@ internal class CalendarRepository(
         // single event across dates. For a series, distinct occurrence keys must survive.
         val incoming = data.values.flatMap { it.events }
         val keys = incoming.mapTo(mutableSetOf()) { it.key }
-        val singles = incoming.filterNot { it.recurring }.mapTo(mutableSetOf()) { it.eventId }
+        val singles = incoming.filterNot { it.recurring }.groupBy { it.target.id }
         val result = if (data.isEmpty()) {
             emptyMap()
         } else {
@@ -293,7 +338,7 @@ internal class CalendarRepository(
                     .minByOrNull { it.value.loaded.elapsedNow() }?.value?.dashboard?.get(date)
                     ?: return@associateWith day.copy(incomplete = true)
                 val retained = previous.events.filterNot { old ->
-                    old.key in keys || (!old.recurring && old.eventId in singles) ||
+                    old.key in keys || (!old.recurring && old.target.id in singles) ||
                         // A confirmed removal on another segment invalidates the old span.
                         authoritative.any { it in old.occurrence..old.visibleEnd }
                 }
@@ -312,8 +357,27 @@ internal class CalendarRepository(
                 cached.dashboard[date] != result[date]
             }
         }
+        // A move can also supersede a day in a disjoint range. Keep other events
+        // and multiday segments with the same target until their next refresh.
+        if (!malformed && singles.isNotEmpty()) {
+            val replacements = singles.mapValues { (_, rows) -> rows.map { it.target }.distinct().singleOrNull() }
+            cache.entries.forEach { entry ->
+                val old = entry.value
+                var changed = false
+                val days = old.dashboard.mapValues { (_, day) ->
+                    val events = day.events.filterNot { item ->
+                        !item.recurring && replacements[item.target.id]?.let { it != item.target } == true
+                    }
+                    if (events.size == day.events.size) return@mapValues day
+                    changed = true
+                    day.copy(events = events)
+                }
+                if (changed) entry.setValue(old.copy(dashboard = days, stale = true))
+            }
+        }
         cache[range] = Cached(result, time.markNow())
         if (cache.size > 8) cache.remove(cache.keys.first())
+        publishSnapshots()
         return result
     }
 
@@ -323,6 +387,7 @@ internal class CalendarRepository(
             if (expected != null && expected !== current) return
             generation = if (close) null else Generation()
             cache.clear()
+            publishSnapshots()
             current.pending.values + current.writes.values
         }
         obsolete.forEach { if (it !== except) it.cancel() }
@@ -346,7 +411,7 @@ internal class CalendarRepository(
             .filter { (other, value) ->
                 range.start in other && range.endInclusive in other &&
                     (value.complete || (!freshOnly && other == range)) &&
-                    (!freshOnly || value.loaded.elapsedNow() < freshness)
+                    (!freshOnly || !value.stale && value.loaded.elapsedNow() < freshness)
             }
             .minByOrNull { it.value.loaded.elapsedNow() }?.key ?: return null
         val data = checkNotNull(cache[key]).dashboard
@@ -384,39 +449,168 @@ internal class CalendarRepository(
             try {
                 api.myEvents(bearer, if (page < 0) 1 else 0, query.term, query.type, query.completed, pageOffset(page), PAGE_SIZE)
             } catch (e: HttpException) {
-                if (!query.active || !e.isEmptyAgendaResult()) throw e
+                if (!e.isEmptyAgendaResult()) throw e
                 Envelope(true, JsonArray(emptyList()))
             }
         }
-        if (query.active && response.isSuccess == false && response.isEmptyAgendaResult()) return@agendaRead AgendaPage(emptyList(), 0)
+        if (response.isEmptyAgendaResult()) return@agendaRead AgendaPage(emptyList(), 0)
         val rows = response.agendaRows()
         val types = if (rows.any { it is JsonObject && it.needsType() }) metadata(optional = true) else emptyList()
         rows.toPage(CalendarIdentity.fromLogin(user, login.accessToken.orEmpty()), types)
     }
 
-    suspend fun toggle(event: Meeting) = coroutineScope {
-        require(event.canToggle)
-        val id = event.eventId
+    suspend fun details(selected: Meeting) = agendaRead(catalogueOnly = true) {
+        require(CalendarIdentity.validId(selected.eventId))
+        val read = DetailRead(selected.target.id)
+        synchronized(cache) {
+            if (read.id in writes) throw MalformedDashboard()
+            details.add(read)
+        }
+        try {
+            val (login, row) = try {
+                val (ticket, result) = authenticated { api.details(it, selected.eventId) }
+                if (result.isSuccess != true) throw BusinessFailure(null)
+                ticket to (result.data as? JsonObject)
+            } catch (e: HttpException) {
+                // Some deployments only expose the legacy dashboard. Require a unique, fresh record.
+                if (e.code() != 404 && e.code() != 405) throw e
+                val date = selected.occurrence.toString()
+                val (ticket, result) = authenticated { api.dashboard(it, date, date) }
+                val day = result.items().singleOrNull { it.bucketDate() == selected.occurrence }
+                val events = day?.get("events") as? JsonArray
+                ticket to events?.filterIsInstance<JsonObject>()?.singleOrNull { it.text("id") == selected.eventId }
+            }
+            val identity = CalendarIdentity.fromLogin(user, login.accessToken.orEmpty())
+            val detail = row?.details(selected, identity, user) ?: throw MalformedDashboard()
+            synchronized(cache) {
+                if (generation !== this) throw AuthenticationFailure()
+                if (read.superseded || read.id in writes) throw MalformedDashboard()
+                if (ambiguous(selected)) detail.readOnly() else detail
+            }
+        } finally {
+            synchronized(cache) { details.remove(read) }
+        }
+    }
+
+    // Expiry requires a refresh, but cannot resolve a UUID conflict in a retained snapshot.
+    internal fun ambiguous(selected: Meeting) = snapshots.any { it.occurrences.ambiguous(selected) }
+
+    suspend fun save(draft: EventDraft, original: EventDetails?, scope: EventScope) {
+        mutate(original, draft, scope) { bearer ->
+            if (original == null) {
+                api.create(bearer, draft.createBody().oneShot())
+            } else {
+                api.update(bearer, original.meeting.eventId, draft.updateBody(original, scope))
+            }
+        }
+    }
+
+    suspend fun delete(original: EventDetails, scope: EventScope) {
+        require(scope in original.allowedDeleteScopes)
+        mutate(original, null, scope) { api.delete(it, original.meeting.eventId, scope.code) }
+    }
+
+    suspend fun remind(original: EventDetails, minutes: Int?) {
+        require(original.personal && minutes in reminderChoices)
+        mutate(original, null, null) { api.remind(it, original.meeting.eventId, minutes ?: 0) }
+    }
+
+    private suspend fun mutate(
+        original: EventDetails?,
+        draft: EventDraft?,
+        scope: EventScope?,
+        call: suspend (String) -> Envelope,
+    ) = coroutineScope {
+        val id = original?.meeting?.target?.id.orEmpty()
+        require(original == null || CalendarIdentity.validId(id))
         val job = coroutineContext.job
         val owner = synchronized(cache) {
             val current = generation ?: throw AuthenticationFailure()
-            if (id in current.writes) return@coroutineScope false
-            current.writes[id] = job
+            require(original == null || !ambiguous(original.meeting))
+            check(id !in current.writes)
+            current.beginWrite(id, job)
             current
+        }
+        var invalidate = true
+        var confirmed = false
+        try {
+            owner.checkActive()
+            val result = owner.authenticated(call).second
+            invalidate = result.isSuccess != false
+            if (result.isSuccess == false) throw BusinessFailure(null)
+            if (result.isSuccess != true) throw MalformedDashboard()
+            if (original == null) result.checkCreatedEvents()
+            confirmed = true
+        } catch (e: AuthenticationFailure) {
+            retire(owner, except = job)
+            throw e
+        } catch (e: HttpException) {
+            if (e.code() == 401) retire(owner, except = job)
+            throw e
+        } finally {
+            // Fence older reads even on timeout, but only remove a confirmed occurrence.
+            synchronized(cache) {
+                owner.writes.remove(id, job)
+                if (generation === owner && invalidate) {
+                    owner.revision++
+                    if (scope != null) {
+                        val change = EventChange(original?.meeting.takeIf { confirmed }, scope)
+                        val spans = listOfNotNull(original?.draft, draft)
+                        cache.entries.forEach { entry ->
+                            if (spans.any { it.rule != null || entry.key.overlaps(it.from.toLocalDate()..it.to.toLocalDate()) }) {
+                                val old = entry.value
+                                entry.setValue(old.copy(dashboard = old.dashboard.retained(change), stale = true))
+                            }
+                        }
+                    }
+                    publishSnapshots()
+                }
+            }
+        }
+    }
+
+    suspend fun toggle(event: Meeting) = coroutineScope {
+        require(event.canToggle)
+        // Serialise all writes for one wire UUID, even when its spelling differs across responses.
+        val id = event.target.id
+        val job = coroutineContext.job
+        val owner = synchronized(cache) {
+            val current = generation ?: throw AuthenticationFailure()
+            if (id in current.writes || ambiguous(event)) return@coroutineScope false
+            current.beginWrite(id, job)
+            current
+        }
+        fun expireCompletion(confirmed: Boolean) {
+            synchronized(cache) {
+                if (generation !== owner) {
+                    if (confirmed) throw AuthenticationFailure()
+                    return
+                }
+                owner.revision++
+                var affected = 0
+                cache.entries.forEach { entry ->
+                    val old = entry.value
+                    if (old.dashboard.values.any { day -> day.events.any { it.target == event.target } }) {
+                        // Keep the last confirmed value visible, but revalidate on the next load.
+                        affected++
+                        val snapshot = if (confirmed) old.dashboard.withCompletion(event.target, !event.completed) else old.dashboard
+                        entry.setValue(old.copy(dashboard = snapshot, stale = true))
+                    }
+                }
+                publishSnapshots()
+                completionLog("cache confirmed=$confirmed affected=$affected")
+            }
         }
         try {
             val response = owner.authenticated { bearer ->
-                if (event.completed) api.incomplete(bearer, id) else api.complete(bearer, id)
+                completionLog(if (event.completed) "request InComplete" else "request Complete")
+                val result = if (event.completed) api.incomplete(bearer, event.eventId) else api.complete(bearer, event.eventId)
+                completionLog("http=${result.code()} isSuccess=${result.body()?.isSuccess}")
+                if (!result.isSuccessful) throw HttpException(result)
+                result.body() ?: throw MalformedDashboard()
             }.second
             if (response.isSuccess != true) throw BusinessFailure(null)
-            synchronized(cache) {
-                if (generation !== owner) throw AuthenticationFailure()
-                owner.revision++
-                cache.entries.forEach { entry ->
-                    val old = entry.value
-                    entry.setValue(Cached(old.dashboard.withCompletion(id, !event.completed), old.loaded))
-                }
-            }
+            expireCompletion(confirmed = true)
             true
         } catch (e: AuthenticationFailure) {
             retire(owner, except = job)
@@ -426,14 +620,13 @@ internal class CalendarRepository(
             if (e.code() == 401) retire(owner, except = job)
             throw e
         } catch (e: CancellationException) {
-            synchronized(cache) {
-                if (generation === owner) {
-                    owner.revision++
-                    cache.values.removeAll { it.dashboard.values.any { day -> day.events.any { meeting -> meeting.eventId == id } } }
-                }
-            }
+            expireCompletion(confirmed = false)
+            throw e
+        } catch (e: java.io.IOException) {
+            expireCompletion(confirmed = false)
             throw e
         } finally {
+            completionLog("write finished")
             synchronized(cache) { owner.writes.remove(id, job) }
         }
     }

@@ -41,3 +41,9 @@ data class HomeState(
         (isMessagesSelected && roomListState?.spaceFiltersState is SpaceFiltersState.Selected)
     val displayRoomListFilters = isMessagesSelected && roomListState?.displayFilters == true
 }
+
+internal fun HomeState.fabAction(chat: () -> Unit, create: () -> Unit): (() -> Unit)? = when {
+    currentHomeNavigationBarItem == HomeNavigationBarItem.Calendar -> create.takeIf { HomeNavigationBarItem.Calendar in enabledNavigationItems }
+    showStartChat -> chat
+    else -> null
+}

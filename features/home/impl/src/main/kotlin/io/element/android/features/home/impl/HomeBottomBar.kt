@@ -43,7 +43,13 @@ internal fun HomeBottomBar(
             FloatingActionButton(onClick = onClick) {
                 Icon(
                     imageVector = CompoundIcons.Plus(),
-                    contentDescription = stringResource(R.string.screen_home_start_chat),
+                    contentDescription = stringResource(
+                        if (currentHomeNavigationBarItem == HomeNavigationBarItem.Calendar) {
+                            R.string.screen_home_create_event
+                        } else {
+                            R.string.screen_home_start_chat
+                        },
+                    ),
                 )
             }
         }

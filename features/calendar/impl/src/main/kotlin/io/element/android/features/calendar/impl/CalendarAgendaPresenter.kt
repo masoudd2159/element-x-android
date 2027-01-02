@@ -9,6 +9,7 @@ package io.element.android.features.calendar.impl
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +57,19 @@ internal class AgendaWindow(val query: AgendaQuery, val date: LocalDate, centre:
     var content by mutableStateOf(AgendaContent())
     var loaded: TimeMark? = null
     private var firstResponse: TimeMark? = null
-    var pages = emptyMap<Int, AgendaPage>()
+    var pages by mutableStateOf(emptyMap<Int, AgendaPage>())
     var partial by mutableStateOf(false)
     var restoring by mutableStateOf(true)
     var fallback by mutableStateOf(emptyMap<Int, AgendaPage>())
     var seekingToday by mutableStateOf(false)
+
+    private val occurrences by derivedStateOf {
+        val current = pages.values.asSequence().flatMap { it.meetings }
+        val retainedSeries = fallback.values.asSequence().flatMap { it.meetings }.filter { it.recurring }
+        OccurrenceIndex(current + retainedSeries)
+    }
+
+    fun ambiguous(item: Meeting) = occurrences.ambiguous(item)
 
     fun coversToday(): Boolean {
         val available = fallback.keys + pages.keys
@@ -98,11 +107,12 @@ internal class AgendaWindow(val query: AgendaQuery, val date: LocalDate, centre:
         // An in-flight retry clears its error before it supplies replacement data.
         // Keep each side until its first page (including an empty one) actually succeeds.
         val confirmed = next.values.flatMap { it.meetings }.mapTo(hashSetOf()) { it.key }
+        val singles = next.values.asSequence().flatMap { it.meetings }.filterNot { it.recurring }.map { it.target.id }.toSet()
         val retained = fallback.filterKeys { page ->
             if (page < centrePage) centrePage - 1 !in next else centrePage !in next
         }.mapValues { (_, old) ->
             // An occurrence can cross the pivot between refreshes.
-            old.copy(meetings = old.meetings.filterNot { it.key in confirmed })
+            old.copy(meetings = old.meetings.filterNot { it.key in confirmed || (!it.recurring && it.target.id in singles) })
         }
         val visible = retained + next
         val grouped = withContext(Dispatchers.Default) { groupAgenda(visible, query, date) }
@@ -112,11 +122,11 @@ internal class AgendaWindow(val query: AgendaQuery, val date: LocalDate, centre:
         fallback = retained
     }
 
-    suspend fun completed(id: String, completed: Boolean) = merging.withLock {
+    suspend fun completed(target: CompletionTarget, completed: Boolean) = merging.withLock {
         fun update(source: Map<Int, AgendaPage>) = source.mapValues { (_, page) ->
             page.copy(meetings = page.meetings.mapNotNull { event ->
                 when {
-                    event.eventId != id || event.recurring -> event
+                    event.target != target -> event
                     query.completed != null && query.completed != completed -> null
                     else -> event.copy(completed = completed)
                 }
@@ -247,9 +257,39 @@ internal class CalendarAgendaPresenter(
         typeAttempt++
     }
 
+    fun ambiguous(item: Meeting): Boolean =
+        window?.ambiguous(item) == true || (item.recurring && normal !== window && normal?.ambiguous(item) == true)
+
     fun expire() {
         normal?.loaded = null
         window?.loaded = null
+    }
+
+    fun afterMutation(change: EventChange) {
+        revision++
+        fun snapshot(old: AgendaWindow, anchor: AgendaAnchor?): AgendaWindow {
+            val result = AgendaWindow(old.query, old.date, old.centrePage)
+            result.fallback = (old.fallback + old.pages).mapValues { (_, page) ->
+                page.copy(meetings = page.meetings.mapNotNull(change::retained).filter {
+                    old.query.completed == null || it.completed == old.query.completed
+                })
+            }
+            result.content = groupAgenda(result.fallback, old.query, old.date)
+            if (anchor != null && anchor.key !in result.content.indices) {
+                val index = old.content.indices[anchor.key] ?: 0
+                val row = result.content.days.flatMap { it.events }.minByOrNull {
+                    kotlin.math.abs((old.content.indices[it.key] ?: 0) - index)
+                }
+                val next = row?.let { AgendaAnchor(it.key, it.date, anchor.offset, it.page) }
+                if (old.query.term == null) selection.normal = next else selection.results = next
+                if (old === window) focus++
+            }
+            return result
+        }
+        val current = window
+        normal = normal?.let { snapshot(it, selection.normal) }
+        window = current?.let { if (it.query.term == null && normal != null) normal else snapshot(it, selection.anchor) }
+        refresh++
     }
 
     fun invalidate() {
@@ -260,10 +300,10 @@ internal class CalendarAgendaPresenter(
         revision++
     }
 
-    suspend fun completed(id: String, completed: Boolean) {
+    suspend fun completed(target: CompletionTarget, completed: Boolean) {
         revision++
         for (cache in listOfNotNull(window, normal).distinct()) {
-            cache.completed(id, completed)
+            cache.completed(target, completed)
         }
         if (selection.query.completed != null) refresh++
     }

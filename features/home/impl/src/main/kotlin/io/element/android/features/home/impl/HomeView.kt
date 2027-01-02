@@ -27,6 +27,8 @@ import androidx.compose.material3.FabPosition
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.features.home.impl.components.HomeTopBar
@@ -68,6 +71,7 @@ import io.element.android.libraries.designsystem.utils.snackbar.rememberSnackbar
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.preferences.api.store.MessageTextSize
 import kotlinx.coroutines.launch
 
 @Composable
@@ -87,6 +91,8 @@ fun HomeView(
     onDeclineInviteAndBlockUser: (roomSummary: RoomListRoomSummary) -> Unit,
     acceptDeclineInviteView: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onCreateEvent: () -> Unit = {},
+    calendarTextSize: Int? = null,
     calendarContent: @Composable (Modifier) -> Unit = {},
     servicesContent: @Composable (Modifier, () -> Unit) -> Unit = { _, _ -> },
     taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit = { _, _ -> },
@@ -133,6 +139,8 @@ fun HomeView(
             onCreateSpaceClick = { if (firstThrottler.canHandle()) onCreateSpaceClick() },
             onMenuActionClick = onMenuActionClick,
             onSwitchToAccount = onSwitchToAccount,
+            onCreateEvent = onCreateEvent,
+            calendarTextSize = calendarTextSize,
             calendarContent = calendarContent,
             servicesContent = servicesContent,
             taskManagementContent = taskManagementContent,
@@ -174,6 +182,8 @@ private fun HomeScaffold(
     onCreateSpaceClick: () -> Unit,
     onMenuActionClick: (RoomListMenuAction) -> Unit,
     onSwitchToAccount: (SessionId) -> Unit,
+    onCreateEvent: () -> Unit,
+    calendarTextSize: Int?,
     calendarContent: @Composable (Modifier) -> Unit,
     servicesContent: @Composable (Modifier, () -> Unit) -> Unit,
     taskManagementContent: @Composable (Modifier, () -> Unit) -> Unit,
@@ -191,7 +201,7 @@ private fun HomeScaffold(
     }
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
     val roomListState = state.roomListState
-    val startChatAction = onStartChatClick.takeIf { state.showStartChat }
+    val startChatAction = state.fabAction(onStartChatClick, onCreateEvent)
 
     BackHandler(enabled = state.isBackHandlerEnabled) {
         if (state.canNavigateBackToMessages) {
@@ -211,37 +221,39 @@ private fun HomeScaffold(
     Scaffold(
         modifier = modifier,
         topBar = {
-            HomeTopBar(
-                selectedNavigationItem = state.currentHomeNavigationBarItem,
-                currentUserAndNeighbors = state.currentUserAndNeighbors,
-                showAvatarIndicator = state.showAvatarIndicator,
-                areSearchResultsDisplayed = state.isMessagesSelected && when {
-                    roomListState == null -> false
-                    roomListState.globalSearchState.isEnabled -> roomListState.globalSearchState.isSearchActive
-                    else -> roomListState.searchState.isSearchActive
-                },
-                onToggleSearch = {
-                    if (roomListState?.globalSearchState?.isEnabled == true) {
-                        roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
-                    } else {
-                        roomListState?.eventSink?.invoke(RoomListEvent.ToggleSearchResults)
-                    }
-                },
-                onMenuActionClick = onMenuActionClick,
-                onOpenSettings = onOpenSettings,
-                onAccountSwitch = { sessionId ->
-                    // The user has switched account by swiping their avatar, so they know the gesture.
-                    state.eventSink(HomeEvent.DismissSwipeAvatarAnnouncement)
-                    onSwitchToAccount(sessionId)
-                },
-                scrollBehavior = scrollBehavior,
-                displayFilters = state.displayRoomListFilters,
-                filtersState = roomListState?.filtersState,
-                spaceFiltersState = roomListState?.spaceFiltersState ?: SpaceFiltersState.Disabled,
-                canReportBug = state.canReportBug,
-                // Empty Spaces already has a Create Space button.
-                onCreateSpaceClick = onCreateSpaceClick.takeIf { state.homeSpacesState?.spaceRooms?.isNotEmpty() == true },
-            )
+            CalendarTextScale(calendarTextSize) {
+                HomeTopBar(
+                    selectedNavigationItem = state.currentHomeNavigationBarItem,
+                    currentUserAndNeighbors = state.currentUserAndNeighbors,
+                    showAvatarIndicator = state.showAvatarIndicator,
+                    areSearchResultsDisplayed = state.isMessagesSelected && when {
+                        roomListState == null -> false
+                        roomListState.globalSearchState.isEnabled -> roomListState.globalSearchState.isSearchActive
+                        else -> roomListState.searchState.isSearchActive
+                    },
+                    onToggleSearch = {
+                        if (roomListState?.globalSearchState?.isEnabled == true) {
+                            roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+                        } else {
+                            roomListState?.eventSink?.invoke(RoomListEvent.ToggleSearchResults)
+                        }
+                    },
+                    onMenuActionClick = onMenuActionClick,
+                    onOpenSettings = onOpenSettings,
+                    onAccountSwitch = { sessionId ->
+                        // The user has switched account by swiping their avatar, so they know the gesture.
+                        state.eventSink(HomeEvent.DismissSwipeAvatarAnnouncement)
+                        onSwitchToAccount(sessionId)
+                    },
+                    scrollBehavior = scrollBehavior,
+                    displayFilters = state.displayRoomListFilters,
+                    filtersState = roomListState?.filtersState,
+                    spaceFiltersState = roomListState?.spaceFiltersState ?: SpaceFiltersState.Disabled,
+                    canReportBug = state.canReportBug,
+                    // Empty Spaces already has a Create Space button.
+                    onCreateSpaceClick = onCreateSpaceClick.takeIf { state.homeSpacesState?.spaceRooms?.isNotEmpty() == true },
+                )
+            }
         },
         floatingActionButton = {
             val coroutineScope = rememberCoroutineScope()
@@ -368,11 +380,13 @@ private fun HomeScaffold(
                         }
                     }
                     HomeNavigationBarItem.Calendar -> if (HomeNavigationBarItem.Calendar in state.enabledNavigationItems) {
-                        calendarContent(
-                            Modifier.fillMaxSize().padding(outerPadding).consumeWindowInsets(outerPadding)
-                                .padding(lazyColumnContentPadding).consumeWindowInsets(lazyColumnContentPadding)
-                                .padding(contentPadding),
-                        )
+                        CalendarTextScale(calendarTextSize) {
+                            calendarContent(
+                                Modifier.fillMaxSize().padding(outerPadding).consumeWindowInsets(outerPadding)
+                                    .padding(lazyColumnContentPadding).consumeWindowInsets(lazyColumnContentPadding)
+                                    .padding(contentPadding).consumeWindowInsets(contentPadding),
+                            )
+                        }
                     }
                     null -> Unit
                 }
@@ -440,4 +454,17 @@ internal fun HomeViewA11yPreview() = ElementPreview {
         acceptDeclineInviteView = {},
         leaveRoomView = {}
     )
+}
+
+@Composable
+internal fun calendarMessageSize(preferences: io.element.android.libraries.preferences.api.store.AppPreferencesStore): Int =
+    remember(preferences) { preferences.getMessageTextSizeFlow() }.collectAsState(initial = MessageTextSize.DEFAULT).value
+
+@Composable
+internal fun CalendarTextScale(size: Int?, content: @Composable () -> Unit) {
+    val parent = LocalDensity.current
+    val density = remember(parent, size) {
+        if (size == null || size == MessageTextSize.DEFAULT) parent else Density(parent.density, parent.fontScale * MessageTextSize.scaleOf(size))
+    }
+    CompositionLocalProvider(LocalDensity provides density, content = content)
 }

@@ -11,8 +11,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -102,13 +105,15 @@ private fun TimelineContent(state: CalendarDashboardState, dates: CalendarDates,
     }
     val colors = ElementTheme.colors
     val density = LocalDensity.current
-    val scale = remember(density) { TimeScale(with(density) { (76.dp * fontScale.coerceIn(1f, 1.6f)).toPx() }) }
-    val gutter = 46.dp * density.fontScale.coerceIn(1f, 1.6f)
+    val scale = remember(density) { TimeScale(with(density) { (76.dp * fontScale.coerceAtLeast(1f)).toPx() }) }
+    val gutter = 46.dp * density.fontScale.coerceAtLeast(1f)
     val partial = state.dashboard?.values?.any { it.incomplete } == true
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val tiny = maxHeight < 210.dp * density.fontScale
         val outer = if (tiny) Modifier.verticalScroll(rememberScrollState()) else Modifier
-        Column(Modifier.fillMaxSize().then(outer)) {
+        val minimum = gutter + 32.dp * days.size * density.fontScale
+        val track = if (maxWidth < minimum) Modifier.horizontalScroll(rememberScrollState()).width(minimum) else Modifier.fillMaxWidth()
+        Column(track.fillMaxHeight().then(outer)) {
             if (state.loading && state.dashboard == null) {
                 val loadingLabel = stringResource(R.string.screen_calendar_loading)
                 androidx.compose.material3.LinearProgressIndicator(
@@ -196,7 +201,9 @@ private fun TimelineContent(state: CalendarDashboardState, dates: CalendarDates,
                 LaunchedEffect(ready, scale) {
                     if (positioned || (!ready && restored == null)) return@LaunchedEffect
                     val lead = scale.minute(scroll.viewportSize / 3)
+                    val requested = if (mode == CalendarMode.Day) memory.consume(anchor) else null
                     val target = when {
+                        requested != null -> requested - minOf(60f, lead)
                         restored != null -> restored
                         state.date == state.today -> state.minute - minOf(90f, lead)
                         else -> (blocks.getValue(state.date).firstOrNull()?.start ?: 540f) - minOf(60f, lead)
@@ -345,8 +352,14 @@ private fun DayTrack(
     val colors = ElementTheme.colors
     val border = colors.borderInteractiveSecondary
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dispatch by androidx.compose.runtime.rememberUpdatedState(state.eventSink)
     Box(
-        modifier.clip(RoundedCornerShape(0.dp)).drawBehind {
+        modifier.clip(RoundedCornerShape(0.dp)).pointerInput(date, scale) {
+            detectTapGestures { position ->
+                val minute = scale.minute(position.y.toInt()).toInt().coerceIn(0, 1439)
+                dispatch(CalendarDashboardEvent.Slot(date, java.time.LocalTime.ofSecondOfDay(minute / 30 * 1800L)))
+            }
+        }.drawBehind {
             if (date == state.date) drawRect(colors.bgAccentRest.copy(alpha = 0.045f))
             val x = if (rtl) size.width - 1f else 0f
             drawLine(border, Offset(x, 0f), Offset(x, size.height))

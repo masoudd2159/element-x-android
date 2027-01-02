@@ -8,6 +8,7 @@
 package io.element.android.features.calendar.impl
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,17 +30,19 @@ import io.element.android.libraries.androidutils.system.DateTimeObserver
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.usersearch.api.UserRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import poopak.android.brandconfig.BrandFeatureConfig
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.time.Clock
 
@@ -50,7 +53,9 @@ internal sealed interface CalendarDashboardEvent {
     data class Mode(val mode: CalendarMode) : CalendarDashboardEvent
     data class Page(val delta: Int) : CalendarDashboardEvent
     data class Month(val month: PersianMonth) : CalendarDashboardEvent
-    data class OpenDay(val date: LocalDate) : CalendarDashboardEvent
+    data class CreateOnDate(val date: LocalDate) : CalendarDashboardEvent
+    data class OpenDay(val date: LocalDate, val time: LocalTime? = null) : CalendarDashboardEvent
+    data class Slot(val date: LocalDate, val time: LocalTime) : CalendarDashboardEvent
     data object Today : CalendarDashboardEvent
     data object Refresh : CalendarDashboardEvent
 }
@@ -62,8 +67,8 @@ internal data class CalendarDashboardState(
     val loading: Boolean = true,
     val error: Int? = null,
     val reason: String? = null,
-    val pending: Set<String> = emptySet(),
-    val failed: Set<String> = emptySet(),
+    val pending: Set<CompletionTarget> = emptySet(),
+    val failed: Set<CompletionTarget> = emptySet(),
     val mode: CalendarMode? = null,
     val range: ClosedRange<LocalDate>? = date.week(),
     val minute: Float = 0f,
@@ -72,6 +77,7 @@ internal data class CalendarDashboardState(
     val holidays: Set<LocalDate> = emptySet(),
     val tab: CalendarTab = if (mode == null) CalendarTab.DailyDashboard else CalendarTab.Calendar,
     val agenda: CalendarAgendaPresenter? = null,
+    val manager: CalendarEventPresenter = CalendarEventPresenter(),
     val eventSink: (CalendarDashboardEvent) -> Unit = {},
 )
 
@@ -80,9 +86,39 @@ internal class CalendarDashboardPresenter(
     private val clock: Clock,
     private val observer: DateTimeObserver,
     private val selection: CalendarSelection = CalendarSelection(),
+    users: UserRepository? = null,
+    session: String = "",
+    writes: CoroutineScope? = null,
 ) : Presenter<CalendarDashboardState> {
     private val agenda = CalendarAgendaPresenter(repository, selection.agenda)
     private var resume by mutableIntStateOf(0)
+
+    private var reload by mutableIntStateOf(0)
+    private val observers = mutableSetOf<(EventChange) -> Unit>()
+    private val manager = CalendarEventPresenter(selection.events, repository, users, session, writes, agenda::ambiguous) {
+        // Session writes publish on Main. Fold every acknowledgement before recomposition.
+        observers.forEach { apply -> apply(it) }
+        if (it.completion != null && it.previous != null) {
+            agenda.completed(it.previous.target, it.completion)
+            agenda.expire()
+        } else {
+            reload++
+            agenda.afterMutation(it)
+        }
+    }
+
+    fun create(slot: CalendarDashboardEvent.Slot? = null, pressed: LocalDate? = null) {
+        if (selection.events.visible || repository == null) return
+        val now = java.time.Instant.ofEpochMilli(clock.now().toEpochMilliseconds()).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        val date = if (selection.tab == CalendarTab.Events) {
+            selection.agenda.anchor?.date?.takeIf {
+                selection.agenda.query.term == selection.agenda.text.trim().ifEmpty { null } && agenda.window?.content?.dates?.contains(it) == true
+            }
+        } else {
+            selection.date
+        }
+        selection.events.edit(EventDraft.create(pressed ?: slot?.date ?: date ?: now.toLocalDate(), slot?.time, now, pressed != null))
+    }
 
     private var observedDate = clock.today()
     private var clockChange by mutableIntStateOf(0)
@@ -124,14 +160,22 @@ internal class CalendarDashboardPresenter(
         val holidays = remember(mode, date) { if (mode == CalendarMode.Year) repository?.cachedHolidays().orEmpty() else emptySet() }
         var refresh by remember(range) { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
-        var pending by remember { mutableStateOf(emptySet<String>()) }
-        var failed by remember { mutableStateOf(emptySet<String>()) }
+        val eventsState = manager.state
+        var failed by remember { mutableStateOf(emptySet<CompletionTarget>()) }
         val holder = remember(range) {
             mutableStateOf(CalendarDashboardState(date, today, range?.let { repository?.cached(it) }, loading = range != null, scroll = selection.scroll))
         }
         var state by holder
         val latest by rememberUpdatedState(holder)
-        LaunchedEffect(range, refresh, resume) {
+        DisposableEffect(holder) {
+            val apply: (EventChange) -> Unit = { change ->
+                change.previous?.let { failed -= it.target }
+                state = state.copy(dashboard = state.dashboard?.retained(change))
+            }
+            observers.add(apply)
+            onDispose { observers.remove(apply) }
+        }
+        LaunchedEffect(range, refresh, resume, reload) {
             if (range == null) return@LaunchedEffect
             state = state.copy(loading = true, error = null, reason = null)
             try {
@@ -162,38 +206,25 @@ internal class CalendarDashboardPresenter(
             }
         }
         fun toggle(meeting: Meeting) {
-            val id = meeting.eventId
-            if (repository == null || !meeting.canToggle || id in pending) return
-            pending += id
+            val id = meeting.target
+            if (repository == null || !meeting.canToggle || id in eventsState.pending) return
             failed -= id
-            scope.launch {
-                try {
-                    if (!repository.toggle(meeting)) return@launch
-                    val current = latest.value
-                    latest.value = current.copy(dashboard = current.dashboard?.withCompletion(id, !meeting.completed))
-                    agenda.completed(id, !meeting.completed)
-                } catch (e: CancellationException) {
-                    // A cancelled PUT may already have reached TMS.
-                    agenda.expire()
-                    throw e
-                } catch (e: Exception) {
-                    if (e is AuthenticationFailure || (e is HttpException && e.code() == 401)) {
-                        agenda.invalidate()
-                        latest.value = latest.value.copy(dashboard = null, loading = false, error = R.string.error_calendar_auth, reason = null)
-                    } else {
-                        failed += id
-                    }
-                } finally {
-                    pending -= id
+            manager.toggle(scope, meeting) { e ->
+                if (e is AuthenticationFailure || (e is HttpException && e.code() == 401)) {
+                    agenda.invalidate()
+                    latest.value = latest.value.copy(dashboard = null, loading = false, error = R.string.error_calendar_auth, reason = null)
+                } else {
+                    failed += id
                 }
             }
         }
         return state.copy(
             tab = selection.tab,
             agenda = agenda,
+            manager = manager,
             date = date,
             today = today,
-            pending = pending,
+            pending = eventsState.pending,
             failed = failed,
             mode = mode,
             range = range,
@@ -207,10 +238,16 @@ internal class CalendarDashboardPresenter(
                 is CalendarDashboardEvent.Mode -> selection.mode = event.mode
                 is CalendarDashboardEvent.Page -> selection.page(event.delta, today)
                 is CalendarDashboardEvent.Month -> selection.openMonth(event.month, today)
+                is CalendarDashboardEvent.CreateOnDate -> if (selection.tab == CalendarTab.DailyDashboard) create(pressed = event.date)
                 is CalendarDashboardEvent.OpenDay -> {
+                    event.time?.let {
+                        selection.scroll.request(event.date, it.minutes())
+                        selection.focus++
+                    }
                     if (event.date != date) selection.select(event.date.takeUnless { it == today })
                     selection.mode = CalendarMode.Day
                 }
+                is CalendarDashboardEvent.Slot -> create(event)
                 is CalendarDashboardEvent.Toggle -> toggle(event.event)
                 CalendarDashboardEvent.Today -> {
                     if (clock.today() != today) clockChange++
@@ -233,13 +270,20 @@ internal class CalendarDashboardPresenter(
 class DefaultCalendarRenderer internal constructor(
     private val features: BrandFeatureConfig,
     sessions: CalendarSessions,
+    users: UserRepository,
+    client: MatrixClient,
     clock: Clock,
     observer: DateTimeObserver,
     @SessionCoroutineScope scope: CoroutineScope,
 ) : CalendarRenderer {
     private val presenters by lazy {
-        sessions.active.map { CalendarDashboardPresenter(it.repository, clock, observer, it.selection) }
+        val writes = CoroutineScope(scope.coroutineContext + kotlinx.coroutines.Dispatchers.Main.immediate)
+        sessions.active.map { CalendarDashboardPresenter(it.repository, clock, observer, it.selection, users, client.sessionId.value, writes) }
             .stateIn(scope, SharingStarted.Eagerly, null)
+    }
+
+    override fun createEvent() {
+        if (features.hasCalendar) presenters.value?.create()
     }
 
     @Composable

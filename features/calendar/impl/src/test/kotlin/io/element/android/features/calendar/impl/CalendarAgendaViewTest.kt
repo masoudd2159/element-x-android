@@ -19,13 +19,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,14 +40,17 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.calendar.test.CalendarClock
+import io.element.android.libraries.androidutils.json.DefaultJsonProvider
 import io.element.android.libraries.androidutils.system.DateTimeObserver
 import io.element.android.libraries.designsystem.preview.ElementPreview
+import io.element.android.libraries.network.RetrofitFactory
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.setSafeContent
 import kotlinx.coroutines.CompletableDeferred
@@ -50,6 +58,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.time.LocalDate
@@ -63,7 +74,7 @@ class CalendarAgendaViewTest : RobolectricTest() {
     private val id = "11111111-1111-1111-1111-111111111111"
 
     private fun event(title: String, day: LocalDate = date, key: String = id) =
-        """{"id":"$key","subject":"$title","date":"$day","startTime":"09:00","endTime":"10:00","creator":{"userName":"@a:example.org"},"isCompleted":false}"""
+        """{"id":"$key","subject":"$title","date":"$day","startTime":"09:00","endTime":"10:00","creator":{"userName":"@a:example.org"},"isDeletable":true,"isCompleted":false}"""
 
     private fun result(rows: String = "") = Json.decodeFromString<Envelope>("""{"isSuccess":true,"data":[$rows]}""")
 
@@ -93,7 +104,7 @@ class CalendarAgendaViewTest : RobolectricTest() {
         onNodeWithContentDescription("Completion of Review").assertIsOn()
         onNodeWithText("Review").performClick()
         onNodeWithText("Completed", substring = true).assertIsDisplayed()
-        onNodeWithText("Day").performClick()
+        onNodeWithContentDescription("Show in calendar").performClick()
         onNodeWithText("Calendar").assertIsSelected()
     }
 
@@ -584,5 +595,181 @@ class CalendarAgendaViewTest : RobolectricTest() {
         assertThat(window.content.days.none { it.date == date }).isTrue()
         assertThat(selection.anchor).isNull()
         assertThat(selection.query).isEqualTo(query)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h720dp-notnight-mdpi")
+    fun completionBothDirectionsAcrossDashboardAgendaAndDetails() = runAndroidComposeUiTest {
+        val clock = CalendarClock()
+        val today = clock.today()
+        val observer = object : DateTimeObserver {
+            override val changes = emptyFlow<DateTimeObserver.Event>()
+        }
+        val repository = api.repository()
+        val calendar = CalendarDashboardPresenter(repository, clock, observer)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val calls = CopyOnWriteArrayList<Boolean>()
+        fun row() = event("Review", today).dropLast(1).replace("false", completed.get().toString()) +
+            ""","end":"$today","type":1,"isCanceled":false,"attendant":[],"description":null,"sourceId":null,"reminderBeforeStartMin":null,"recurrence":null}"""
+        api.respond = { _, _, _ -> result("""{"date":"$today","events":[${row()}]}""") }
+        api.agendaResponse = { order, _, _ -> if (order == 0) result(row()) else result() }
+        api.detailResponse = { Envelope(true, Json.parseToJsonElement(row())) }
+        api.completionResponse = {
+            calls.add(true)
+            completed.set(true)
+            Envelope(true)
+        }
+        api.incompleteResponse = {
+            calls.add(false)
+            if (calls.size == 2) {
+                Envelope(false)
+            } else {
+                completed.set(false)
+                Envelope(true)
+            }
+        }
+        setSafeContent { ElementPreview { CalendarDashboardView(calendar.present()) } }
+        val label = "Completion of Review"
+        fun ready() {
+            waitUntil(timeoutMillis = 5000) {
+                onAllNodes(hasContentDescription(label) and isEnabled()).fetchSemanticsNodes().size == 1
+            }
+        }
+        ready()
+        onNodeWithContentDescription(label).assertIsOff().performClick()
+        ready()
+        onNodeWithContentDescription(label).assertIsOn()
+        onNodeWithText("Events").performClick()
+        ready()
+        onNodeWithContentDescription(label).assertIsOn().performClick()
+        ready()
+        onNodeWithContentDescription(label).assertIsOn().performClick()
+        ready()
+        onNodeWithContentDescription(label).assertIsOff()
+        onNodeWithText("Review").performClick()
+        onNodeWithText("Event details").assertIsDisplayed()
+        val detailControl = hasContentDescription(label) and hasAnyAncestor(isDialog()) and isEnabled()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(detailControl).fetchSemanticsNodes().size == 1 }
+        onNodeWithText("Not completed").assertIsDisplayed()
+        onNode(detailControl).assertIsOff()
+        onNodeWithText("Not completed").performTouchInput { click() }
+        waitUntil(timeoutMillis = 5000) { calls.size == 4 }
+        onNodeWithContentDescription("Close").performClick()
+        ready()
+        onNodeWithContentDescription(label).assertIsOn()
+        onNodeWithText("Daily overview").performClick()
+        ready()
+        onNodeWithContentDescription(label).assertIsOn().performClick()
+        ready()
+        onNodeWithContentDescription(label).assertIsOff()
+        assertThat(calls).containsExactly(true, false, false, true, false).inOrder()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h720dp-notnight-mdpi")
+    fun completionWeeklyThroughHttpAndTouch() = runAndroidComposeUiTest {
+        MockWebServer().use { server ->
+            server.start()
+            val service = RetrofitFactory({ OkHttpClient() }, { DefaultJsonProvider() }).create(server.url("/").toString()).create(CalendarApi::class.java)
+            val repo = CalendarRepository("@a:example.org", service, {}) { "fixture" }
+            val clock = CalendarClock()
+            val day = clock.today()
+            val observer = object : DateTimeObserver {
+                override val changes = emptyFlow<DateTimeObserver.Event>()
+            }
+            val calendar = CalendarDashboardPresenter(repo, clock, observer)
+            fun weekly(key: String, date: LocalDate, done: Boolean) = event("Training", date, key).dropLast(1).replace("false", done.toString()) +
+                ""","isCanceled":false,"end":"$date","sourceId":"33333333-3333-3333-3333-333333333333","attendant":[],
+                "recurrence":{"type":2,"interval":1,"daysOfWeek":"1,4","count":8}}"""
+            val other = day.week().start.let { if (it == day) it.plusDays(3) else it }
+            val first = weekly(id, day, false)
+            val second = weekly("22222222-2222-2222-2222-222222222222", other, true)
+            server.enqueue(MockResponse().setBody("""{"access_token":"fixture"}"""))
+            server.enqueue(MockResponse().setBody("""{"isSuccess":true,"data":[{"date":"$day","events":[$first]},{"date":"$other","events":[$second]}]}"""))
+            setSafeContent { ElementPreview { CalendarDashboardView(calendar.present()) } }
+            val control = hasContentDescription("Completion of Training")
+            waitUntil(timeoutMillis = 5000) { repo.cached(day.week()) != null }
+            server.takeRequest()
+            server.takeRequest()
+            for (path in listOf("Complete", "InComplete")) {
+                server.enqueue(MockResponse().setBody("""{"isSuccess":true,"data":null}"""))
+                onNode(control).assertIsEnabled().performTouchInput { click() }
+                val done = path == "Complete"
+                waitUntil(timeoutMillis = 5000) { repo.cached(day.week())?.get(day)?.events?.single()?.completed == done }
+                val request = server.takeRequest()
+                assertThat(request.method).isEqualTo("PUT")
+                assertThat(request.path).isEqualTo("/tms/Calendar/api/Events/$path/$id")
+                assertThat(request.bodySize).isEqualTo(0L)
+                assertThat(repo.cached(day.week())?.get(other)?.events?.single()?.completed).isTrue()
+                if (done) onNode(control).assertIsOn() else onNode(control).assertIsOff()
+            }
+            server.enqueue(MockResponse().setBody("""{"isSuccess":true,"data":$first}"""))
+            onNodeWithText("Training").performTouchInput { click() }
+            val detail = control and hasAnyAncestor(isDialog())
+            waitUntil(timeoutMillis = 5000) { onAllNodes(detail and isEnabled()).fetchSemanticsNodes().size == 1 }
+            assertThat(server.takeRequest().method).isEqualTo("GET")
+            server.enqueue(MockResponse().setBody("""{"isSuccess":true}""").setBodyDelay(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+            onNode(detail).performTouchInput {
+                click()
+                click()
+            }
+            waitUntil(timeoutMillis = 5000) { repo.cached(day.week())?.get(day)?.events?.single()?.completed == true }
+            onNode(detail).assertIsOn()
+            assertThat(server.takeRequest().path).isEqualTo("/tms/Calendar/api/Events/Complete/$id")
+            assertThat(server.requestCount).isEqualTo(6)
+            onNodeWithContentDescription("Close").performClick()
+            onNode(control).assertIsOn()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w412dp-h840dp-notnight-mdpi")
+    fun completionTwoIndependentWritesFinishInReverseOrder() = runAndroidComposeUiTest {
+        MockWebServer().use { server ->
+            val clock = CalendarClock()
+            val day = clock.today()
+            val first = event("One", day)
+            val second = event("Two", day, "22222222-2222-2222-2222-222222222222")
+            val release = java.util.concurrent.CountDownLatch(1)
+            val started = java.util.concurrent.CountDownLatch(1)
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    if (request.method == "POST") return MockResponse().setBody("""{"access_token":"fixture"}""")
+                    if (request.method == "GET") {
+                        return MockResponse().setBody("""{"isSuccess":true,"data":[{"date":"$day","events":[$first,$second]}]}""")
+                    }
+                    if (request.path?.endsWith(id) == true) {
+                        started.countDown()
+                        check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    }
+                    return MockResponse().setBody("""{"isSuccess":true}""")
+                }
+            }
+            server.start()
+            val service = RetrofitFactory({ OkHttpClient() }, { DefaultJsonProvider() }).create(server.url("/").toString()).create(CalendarApi::class.java)
+            val repo = CalendarRepository("@a:example.org", service, {}) { "fixture" }
+            val observer = object : DateTimeObserver {
+                override val changes = emptyFlow<DateTimeObserver.Event>()
+            }
+            val calendar = CalendarDashboardPresenter(repo, clock, observer)
+            setSafeContent { ElementPreview { CalendarDashboardView(calendar.present()) } }
+            fun rows() = repo.cached(day.week())?.get(day)?.events.orEmpty()
+            waitUntil(timeoutMillis = 5000) { rows().size == 2 }
+            val a = onNodeWithContentDescription("Completion of One")
+            val b = onNodeWithContentDescription("Completion of Two")
+            try {
+                a.performTouchInput { click() }
+                waitUntil(timeoutMillis = 5000) { started.count == 0L }
+                b.performTouchInput { click() }
+                waitUntil(timeoutMillis = 5000) { rows().singleOrNull { it.completed }?.title == "Two" }
+                b.assertIsOn()
+            } finally {
+                release.countDown()
+            }
+            waitUntil(timeoutMillis = 5000) { rows().count { it.completed } == 2 }
+            a.assertIsOn().assertIsEnabled()
+            b.assertIsOn().assertIsEnabled()
+            assertThat(server.requestCount).isEqualTo(4)
+        }
     }
 }

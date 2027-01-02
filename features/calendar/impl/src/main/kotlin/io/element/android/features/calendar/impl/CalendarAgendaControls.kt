@@ -240,7 +240,7 @@ internal fun AgendaFilterContent(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(stringResource(R.string.screen_calendar_all), draft.type == null) { draft = draft.copy(type = null) }
                 types.orEmpty().forEach { type ->
-                    FilterChip(type.title, type.number == draft.type, type) { draft = draft.copy(type = type.number) }
+                    FilterChip(type.title.displayType(), type.number == draft.type, type) { draft = draft.copy(type = type.number) }
                 }
                 draft.type?.takeIf { number -> types != null && types.none { it.number == number } }?.let { number ->
                     val dates = CalendarDates(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])

@@ -55,7 +55,8 @@ class RoomListViewTest : RobolectricTest() {
         val context = requireNotNull(activity)
         onNodeWithText(context.getString(R.string.screen_home_tab_calendar)).assertIsDisplayed()
         onNodeWithContentDescription(context.getString(CommonStrings.action_search)).assertDoesNotExist()
-        onNodeWithContentDescription(context.getString(R.string.screen_home_start_chat)).assertIsDisplayed()
+        onNodeWithContentDescription(context.getString(R.string.screen_home_create_event)).assertIsDisplayed()
+        onNodeWithContentDescription(context.getString(R.string.screen_home_start_chat)).assertDoesNotExist()
 
         runOnIdle { pressBackKey() }
         events.assertSingle(HomeEvent.SelectHomeNavigationBarItem(HomeNavigationBarItem.Chats))

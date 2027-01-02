@@ -37,6 +37,20 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 class HomeBottomBarTest : RobolectricTest() {
+    @Test
+    fun calendarCreationIsIndependentOfChat() {
+        val chat = { error("Unexpected chat") }
+        val create: () -> Unit = {}
+        val state = aHomeState(currentHomeNavigationBarItem = HomeNavigationBarItem.Calendar).copy(showStartChat = false)
+        assertThat(state.fabAction(chat, create)).isSameInstanceAs(create)
+        assertThat(state.copy(enabledNavigationItems = persistentListOf()).fabAction(chat, create)).isNull()
+        for (tab in HomeNavigationBarItem.entries.filterNot { it == HomeNavigationBarItem.Calendar }) {
+            val other = state.copy(currentHomeNavigationBarItem = tab)
+            assertThat(other.fabAction(chat, create)).isNull()
+            assertThat(other.copy(showStartChat = true).fabAction(chat, create)).isSameInstanceAs(chat)
+        }
+    }
+
     @Config(qualifiers = "en-w320dp-h640dp-notnight-mdpi")
     @Test
     fun `four tabs fit in English with an unread badge and a separate Start Chat button`() = runAndroidComposeUiTest {
@@ -134,6 +148,30 @@ class HomeBottomBarTest : RobolectricTest() {
                 ImageVector.vectorResource(R.drawable.ic_home_tasks_outline) to ImageVector.vectorResource(R.drawable.ic_home_tasks_filled),
             )
             SideEffect { assertThat(actual).containsExactlyElementsIn(expected).inOrder() }
+        }
+    }
+
+    @Test
+    fun calendarTextSizeChangesLiveWithoutReplacingAccessibilityScale() = runAndroidComposeUiTest {
+        val store = io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore()
+        var actual = 0f
+        setSafeContent {
+            ElementPreview {
+                val density = androidx.compose.ui.platform.LocalDensity
+                CompositionLocalProvider(density provides androidx.compose.ui.unit.Density(2f, 1.25f)) {
+                    CalendarTextScale(calendarMessageSize(store)) {
+                        val scale = density.current.fontScale
+                        SideEffect { actual = scale }
+                        androidx.compose.material3.Text("تقویم")
+                    }
+                }
+            }
+        }
+        for (value in listOf(12, 16, 22)) {
+            store.setMessageTextSize(value)
+            waitUntil(timeoutMillis = 5000) { actual == 1.25f * value / 16f }
+            onNodeWithText("تقویم").assertIsDisplayed()
+            runOnIdle { assertThat(actual).isEqualTo(1.25f * value / 16f) }
         }
     }
 }

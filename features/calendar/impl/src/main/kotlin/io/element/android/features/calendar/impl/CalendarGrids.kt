@@ -9,6 +9,7 @@ package io.element.android.features.calendar.impl
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -58,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.compoundColorsLight
 import io.element.android.libraries.designsystem.theme.components.ElementDividerDefaults
@@ -77,68 +78,71 @@ internal fun MonthView(state: CalendarDashboardState, dates: CalendarDates, show
     val refresh = { if (!state.loading) state.eventSink(CalendarDashboardEvent.Refresh) }
     val partial = state.dashboard?.values?.any { it.incomplete } == true
     PullToRefreshBox(state.loading && state.dashboard != null, refresh, Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            if (state.loading && state.dashboard == null) {
-                val label = stringResource(R.string.screen_calendar_loading)
-                LinearProgressIndicator(
-                    Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = label },
-                    color = colors.bgAccentRest,
-                )
-            }
-            if (state.error != null || partial) {
-                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        state.reason ?: stringResource(state.error ?: R.string.error_calendar_period),
-                        Modifier.weight(1f),
-                        color = if (state.error != null) colors.textCriticalPrimary else colors.textWarningPrimary,
-                        style = ElementTheme.typography.fontBodyXsRegular,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val minimum = (26.dp * LocalDensity.current.fontScale + 4.dp) * 7
+            Column(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).width(maxOf(maxWidth, minimum))) {
+                if (state.loading && state.dashboard == null) {
+                    val label = stringResource(R.string.screen_calendar_loading)
+                    LinearProgressIndicator(
+                        Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = label },
+                        color = colors.bgAccentRest,
                     )
-                    CalendarAction(stringResource(R.string.action_calendar_retry), refresh)
                 }
-            }
-            WeekLabels(weeks.first(), dates)
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val density = LocalDensity.current
-                val style = ElementTheme.typography.fontBodyXsRegular
-                val measurer = rememberTextMeasurer()
-                val line = with(density) { measurer.measure(dates.digits(28), style, maxLines = 1).size.height.toDp() }
-                val diameter = minOf(26.dp * density.fontScale.coerceAtLeast(1f), maxWidth / 7 - 4.dp)
-                val minimum = maxOf(48.dp, diameter + line + 6.dp)
-                val dividers = ElementDividerDefaults.thickness * (weeks.size - 1)
-                val height = maxOf(maxHeight, minimum * weeks.size + dividers)
-                val space = (height - dividers) / weeks.size - diameter - line
-                // Reserve the same preview line on empty days so all dates stay aligned.
-                val gap = (space / 3).coerceIn(2.dp, 12.dp)
-                val inset = (space - gap) / 2
-                // Keep touch bounds inside the painted rectangles, including the nested preview.
-                val configuration = LocalViewConfiguration.current
-                val bounded = remember(configuration) {
-                    object : ViewConfiguration by configuration {
-                        override val minimumTouchTargetSize = DpSize.Zero
+                if (state.error != null || partial) {
+                    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            state.reason ?: stringResource(state.error ?: R.string.error_calendar_period),
+                            Modifier.weight(1f),
+                            color = if (state.error != null) colors.textCriticalPrimary else colors.textWarningPrimary,
+                            style = ElementTheme.typography.fontBodyXsRegular,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        CalendarAction(stringResource(R.string.action_calendar_retry), refresh)
                     }
                 }
-                key(month) {
-                    CompositionLocalProvider(LocalViewConfiguration provides bounded) {
-                        // The scroll range is zero unless the minimum legible rows exceed the viewport.
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).height(height)) {
-                            weeks.forEachIndexed { index, week ->
-                                if (index > 0) HorizontalDivider()
-                                Row(Modifier.weight(1f).fillMaxWidth()) {
-                                    week.forEach { date ->
-                                        key(date) {
-                                            MonthCell(
-                                                Modifier.weight(1f).fillMaxHeight(),
-                                                date,
-                                                date in month.first..month.last,
-                                                state,
-                                                dates,
-                                                diameter,
-                                                inset,
-                                                gap,
-                                                show,
-                                            )
+                WeekLabels(weeks.first(), dates)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val density = LocalDensity.current
+                    val style = ElementTheme.typography.fontBodyXsRegular
+                    val measurer = rememberTextMeasurer()
+                    val line = with(density) { measurer.measure(dates.digits(28), style, maxLines = 1).size.height.toDp() }
+                    val diameter = minOf(26.dp * density.fontScale.coerceAtLeast(1f), maxWidth / 7 - 4.dp)
+                    val minimum = maxOf(48.dp, diameter + line + 6.dp)
+                    val dividers = ElementDividerDefaults.thickness * (weeks.size - 1)
+                    val height = maxOf(maxHeight, minimum * weeks.size + dividers)
+                    val space = (height - dividers) / weeks.size - diameter - line
+                    // Reserve the same preview line on empty days so all dates stay aligned.
+                    val gap = (space / 3).coerceIn(2.dp, 12.dp)
+                    val inset = (space - gap) / 2
+                    // Keep touch bounds inside the painted rectangles, including the nested preview.
+                    val configuration = LocalViewConfiguration.current
+                    val bounded = remember(configuration) {
+                        object : ViewConfiguration by configuration {
+                            override val minimumTouchTargetSize = DpSize.Zero
+                        }
+                    }
+                    key(month) {
+                        CompositionLocalProvider(LocalViewConfiguration provides bounded) {
+                            // The scroll range is zero unless the minimum legible rows exceed the viewport.
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).height(height)) {
+                                weeks.forEachIndexed { index, week ->
+                                    if (index > 0) HorizontalDivider()
+                                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                                        week.forEach { date ->
+                                            key(date) {
+                                                MonthCell(
+                                                    Modifier.weight(1f).fillMaxHeight(),
+                                                    date,
+                                                    date in month.first..month.last,
+                                                    state,
+                                                    dates,
+                                                    diameter,
+                                                    inset,
+                                                    gap,
+                                                    show,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -172,13 +176,13 @@ internal fun DayNumber(date: LocalDate, state: CalendarDashboardState, dates: Ca
     val selected = date == state.date
     val colors = ElementTheme.colors
     val critical = date.dayOfWeek == DayOfWeek.FRIDAY || date in state.holidays || state.dashboard?.get(date)?.holiday == true
-    val diameter = (if (mini) 16.dp else 26.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val diameter = (if (mini) 18.dp else 26.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Box(Modifier.height(diameter).fillMaxWidth(), Alignment.Center) {
         Box(Modifier.size(diameter).background(if (selected) colors.bgAccentRest else Color.Transparent, CircleShape), Alignment.Center) {
-            val style = if (mini) {
-                ElementTheme.typography.fontBodyXsRegular.copy(fontSize = 10.sp, lineHeight = 12.sp)
-            } else {
-                ElementTheme.typography.fontBodySmMedium.let { if (monthly) it.copy(fontSize = it.fontSize * 1.08f) else it }
+            val style = when {
+                mini -> ElementTheme.typography.fontBodyXsRegular
+                monthly -> ElementTheme.typography.fontBodyMdMedium
+                else -> ElementTheme.typography.fontBodySmMedium
             }
             Text(
                 dates.day(date),
@@ -293,7 +297,7 @@ internal fun YearView(state: CalendarDashboardState, dates: CalendarDates) {
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val colors = ElementTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = (maxWidth / (116.dp * scale)).toInt().coerceIn(1, 3)
+        val columns = (maxWidth / (18.dp * 7 * scale + 10.dp)).toInt().coerceIn(1, 3)
         val rows = months.chunked(columns)
         val initialFocus = remember { state.focus }
         key(selected.year, columns) {

@@ -21,7 +21,7 @@ internal class CalendarIdentity(
     private val tmsId: String? = null,
     private val username: String? = null,
 ) {
-    private fun matches(person: JsonObject): Boolean {
+    fun matches(person: JsonObject): Boolean {
         val name = person.string("userName")
         val id = person.string("id")
         if (name?.startsWith("@") == true && name != mxid) return false

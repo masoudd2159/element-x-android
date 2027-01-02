@@ -63,8 +63,8 @@ internal class CalendarDashboardStatePreviewParam : PreviewParameterProvider<Cal
         loaded(day.copy(events = listOf(event.copy(first = date.minusDays(1), occurrence = date.minusDays(1), last = date.plusDays(1))))),
         loaded(day.copy(events = listOf(event.copy(first = date.minusDays(1), occurrence = date.minusDays(1))))),
         loaded(day.copy(incomplete = true)),
-        loaded(day).copy(pending = setOf(event.eventId)),
-        loaded(day).copy(failed = setOf(event.eventId)),
+        loaded(day).copy(pending = setOf(event.target)),
+        loaded(day).copy(failed = setOf(event.target)),
     ) + CalendarMode.entries.asSequence().map { mode ->
         val selection = CalendarSelection().apply {
             tab = CalendarTab.Calendar

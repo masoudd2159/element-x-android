@@ -95,6 +95,7 @@ class HomeFlowNode(
     private val leaveRoomRenderer: LeaveRoomRenderer,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     servicesFactory: ServicesRenderer.Factory,
+    private val appPreferences: io.element.android.libraries.preferences.api.store.AppPreferencesStore,
     private val calendarRenderer: () -> CalendarRenderer,
     private val taskManagementRenderer: Lazy<TaskManagementRenderer> = lazy { error("Task Management renderer is required") },
 ) : BaseFlowNode<HomeFlowNode.NavTarget>(
@@ -249,6 +250,12 @@ class HomeFlowNode(
                 onReportRoomClick = ::navigateToReportRoom,
                 onDeclineInviteAndBlockUser = ::navigateToDeclineInviteAndBlockUser,
                 modifier = modifier,
+                onCreateEvent = { calendarRenderer().createEvent() },
+                calendarTextSize = if (state.currentHomeNavigationBarItem == HomeNavigationBarItem.Calendar) {
+                    calendarMessageSize(appPreferences)
+                } else {
+                    null
+                },
                 calendarContent = { calendarRenderer().Render(it) },
                 servicesContent = { contentModifier, onHome ->
                     services.Render(contentModifier, callback::navigateToServiceLink, onHome)

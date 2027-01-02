@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import okhttp3.RequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.HttpException
@@ -26,6 +27,16 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TestTimeSource
 
 internal class FakeApi : CalendarApi {
+    var detailResponse: suspend () -> Envelope = { error("Unexpected request") }
+    override suspend fun details(bearer: String, id: String): Envelope = detailResponse()
+    var createResponse: suspend (RequestBody) -> Envelope = { error("Unexpected request") }
+    override suspend fun create(bearer: String, body: RequestBody): Envelope = createResponse(body)
+    override suspend fun update(bearer: String, id: String, body: UpdateEventDto): Envelope = error("Unexpected request")
+    var deleteResponse: suspend (String, Int) -> Envelope = { _, _ -> error("Unexpected request") }
+    override suspend fun delete(bearer: String, id: String, scope: Int): Envelope = deleteResponse(id, scope)
+    var reminderResponse: suspend (Int) -> Envelope = { error("Unexpected request") }
+    override suspend fun remind(bearer: String, id: String, minutes: Int): Envelope = reminderResponse(minutes)
+
     val logins = AtomicInteger()
     val calls = AtomicInteger()
     val metadata = AtomicInteger()
@@ -45,8 +56,10 @@ internal class FakeApi : CalendarApi {
         return respond(bearer, from, to)
     }
 
-    override suspend fun complete(bearer: String, eventId: String) = Envelope(isSuccess = true)
-    override suspend fun incomplete(bearer: String, eventId: String) = Envelope(isSuccess = true)
+    var completionResponse: suspend () -> Envelope = { Envelope(isSuccess = true) }
+    override suspend fun complete(bearer: String, eventId: String) = retrofit2.Response.success(completionResponse())
+    var incompleteResponse: suspend () -> Envelope = { Envelope(isSuccess = true) }
+    override suspend fun incomplete(bearer: String, eventId: String) = retrofit2.Response.success(incompleteResponse())
 
     override suspend fun types(bearer: String): Envelope {
         metadata.incrementAndGet()

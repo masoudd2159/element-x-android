@@ -43,6 +43,7 @@ class DefaultHomeEntryPointTest : RobolectricTest() {
                 leaveRoomRenderer = { _, _, _ -> lambdaError() },
                 sessionCoroutineScope = backgroundScope,
                 servicesFactory = { lambdaError() },
+                appPreferences = io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore(),
                 calendarRenderer = { lambdaError() },
             )
         }
